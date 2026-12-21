@@ -1,8 +1,8 @@
 package app.tryfolio.engine
 
-// Sector and industry in the wording of Yahoo from the SIC code of the SEC. Needed where Yahoo no longer has a profile (companies that were taken over or
-// delisted): the valuation models choose by sector and industry (Bewertungsrouter, BullBear.isCyclical). SIC is older and coarser than Yahoo's own
-// classification, so Yahoo comes first and this is the fallback.
+// Sector and industry in the wording of Yahoo from the SIC code of the SEC, for the look back at the valuation models (ValuationBacktest): the models choose by
+// sector and industry (Bewertungsrouter, BullBear.isCyclical), and the SEC knows the code also for companies that were taken over. SIC is older and coarser than
+// Yahoo's own classification, so single companies are treated differently from today's page (Visa: business services instead of credit services).
 object SicSector {
 
     class Entry(val sector: String, val industry: String)

@@ -1,5 +1,6 @@
 package app.tryfolio.werkzeuge
 
+import app.tryfolio.data.Candle
 import app.tryfolio.engine.BranchenPeer
 import app.tryfolio.engine.FinderRueckblick
 import app.tryfolio.engine.SicSector
@@ -15,6 +16,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URLEncoder
 import java.time.LocalDate
 import java.util.Locale
@@ -26,14 +30,16 @@ import java.util.zip.GZIPOutputStream
 // time with the real models, only with what was known then (ValuationBacktest), and measures the later return including dividends
 // (ValuationBacktestStats). Writes only metrics to assets/indikatoren/valuation_backtest.json and tables for the report.
 // Invocation: gradlew :desktop:valuationBacktest [-Pfacts=<companyfacts.zip>] [-PsecAgent=<client name for the SEC>] [-Pbericht=<file>] [-Panzahl=<n stocks>]
-// Sources: members per day from assets/indizes/sp500_mitglieder.json (fja05680/sp500, MIT), Yahoo (prices, dividends, splits, sector, rate of ten-year US bonds),
+// Sources: members per day from assets/indizes/sp500_mitglieder.json (fja05680/sp500, MIT), Yahoo (prices, dividends, splits, rate of ten-year US bonds),
 // Wikipedia (today's members with CIK and changes, CC BY-SA) and the SEC (companyfacts, public domain): one request per company, or from a local
-// companyfacts.zip. Everything is cached under werkzeugdaten/rueckblick, a second run requests nothing anew. It waits between fetches and aborts if a
+// companyfacts.zip. Sector and industry come from the SIC code of the SEC (SicSector). Everything is cached under werkzeugdaten/rueckblick, a second run requests nothing anew. It waits between fetches and aborts if a
 // source refuses.
 
+private const val YAHOO_PAUSE_MS = 2_500L
+private const val YAHOO_WAIT_MS = 120_000L
 private const val RATE = "^TNX"
 private const val SEC_PAUSE_MS = 500L
-private const val MAX_FACTS = 60_000_000
+private const val WIKI_WAIT_MS = 30_000L
 
 fun main(args: Array<String>) {
     fun arg(i: Int) = args.getOrNull(i)?.ifBlank { null }
@@ -44,22 +50,33 @@ fun main(args: Array<String>) {
     val agent = arg(4) ?: "valuation-backtest/1.0"
     val limit = arg(5)?.toIntOrNull()
     val folder = File(System.getProperty("tryfolio.daten") ?: "build/werkzeugdaten", "rueckblick").apply { mkdirs() }
-    val api = MarketApi()
     val members = FinderRueckblick.parseMembers(File(assets, "indizes/sp500_mitglieder.json").readText()) ?: error("member list unreadable")
     val sicOf = BranchenPeer.parseSicMapping(File(assets, BranchenPeer.SIC_DATEI).readText())?.sic.orEmpty()
 
     runBlocking {
-        suspend fun page(title: String, file: String): String = cachedText(File(folder, "wiki/$file")) {
-            val a = api.buildRequest("https://en.wikipedia.org/api/rest_v1/page/html/$title", kopf = mapOf("Accept" to "text/html"), max = 8_000_000)
+        // null if Wikipedia refuses; then it is not asked again (delete *.refused to retry)
+        suspend fun page(title: String, file: String): String? = cachedText(File(folder, "wiki/$file")) {
+            val refused = File(folder, "wiki/$file.refused")
+            if (refused.isFile) return@cachedText null
+            suspend fun fetch() = request("https://en.wikipedia.org/api/rest_v1/page/html/$title", agent)
+            var a = fetch()
+            // Wikipedia names a waiting time of a few seconds when it is asked too often: wait once, clearly longer
+            if (a.code == 429) { delay(WIKI_WAIT_MS); a = fetch() }
             delay(PAUSE_MS)
-            a.text?.takeIf { a.ok } ?: error("Wikipedia does not answer (${a.code})")
+            if (!a.ok) { refused.parentFile.mkdirs(); refused.writeText("${a.code}") }
+            a.text?.takeIf { a.ok }
         }
-        val today = parseIndexMembers(page("List_of_S%26P_500_companies", "sp500.html"), emptyMap())
-        val (changes, _) = parseIndexChanges(page("Historical_components_of_the_S%26P_500", "historie.html"))
-        val yahoo = FinderRueckblick.yahooTickerPerStint(members, changes)
+        val today = parseIndexMembers(page("List_of_S%26P_500_companies", "sp500.html") ?: error("no list of today's members"), emptyMap())
+        val changes = page("Historical_components_of_the_S%26P_500", "historie.html")?.let { parseIndexChanges(it).first }
+        // Without the changes a company that left could be mistaken for the one that replaced it on the same day. Then only renamings that lead to a member of
+        // today count, for them the member list states the date of admission.
+        val current = members.abschnitte.filter { it.bis == null }.map { FinderRueckblick.yahooTicker(it.kuerzel) }.toSet()
+        val yahoo = FinderRueckblick.yahooTickerPerStint(members, changes.orEmpty())
+            .mapValues { (a, s) -> if (changes != null || s in current) s else FinderRueckblick.yahooTicker(a.kuerzel) }
+        System.err.println(if (changes == null) "Wikipedia: changes not available" else "Wikipedia: ${changes.size} changes")
 
-        val index = pricesOf(api, folder, SPX)
-        val rate = pricesOf(api, folder, RATE)
+        val index = chartOf(folder, SPX, agent).prices
+        val rate = chartOf(folder, RATE, agent).prices
         check(index.size > 1000 && rate.size > 1000) { "index or rate missing" }
         val lastDay = FinderRueckblick.dayOf(index.last().t)
         // Last trading day of every month, as long as the shortest horizon is over
@@ -71,14 +88,19 @@ fun main(args: Array<String>) {
         System.err.println("${days.size} days, ${tickers.size} tickers")
 
         // Prices first: without prices no further request
-        val prices = tickers.associateWith { pricesOf(api, folder, it) }
+        val charts = tickers.withIndex().associate { (i, s) ->
+            if (i % 50 == 0) System.err.println("prices ${i + 1}/${tickers.size}")
+            s to chartOf(folder, s, agent)
+        }
+        System.err.println("without prices: ${charts.count { it.value.prices.isEmpty() }}")
+        val prices = charts.mapValues { it.value.prices }
             .filter { (s, k) -> firstDay.any { (a, e) -> yahoo[a] == s && FinderRueckblick.hasPricesFor(k, e) } }
         System.err.println("with matching prices: ${prices.size}")
 
         // CIK: today's members from Wikipedia, others from the ticker list of the SEC
         val cik = HashMap<String, Long>()
         if (zip == null || prices.keys.any { s -> today.none { it.symbol == s } }) {
-            val list = cachedText(File(folder, "sec/company_tickers.json")) { secText(api, "https://www.sec.gov/files/company_tickers.json", agent) }
+            val list = cachedText(File(folder, "sec/company_tickers.json")) { secText("https://www.sec.gov/files/company_tickers.json", agent) }!!
             (Json.parseToJsonElement(list) as JsonObject).values.forEach { e ->
                 val o = e as? JsonObject ?: return@forEach
                 val s = (o["ticker"] as? JsonPrimitive)?.content?.let { FinderRueckblick.yahooTicker(it) } ?: return@forEach
@@ -91,7 +113,7 @@ fun main(args: Array<String>) {
 
         val companies = ArrayList<ValuationBacktest.Company>()
         val withoutReports = ArrayList<String>()
-        var fromSic = 0
+        val withoutSector = ArrayList<String>()
         val archive = zip?.let { java.util.zip.ZipFile(it) }
         for ((n, entry) in prices.entries.withIndex()) {
             val (s, k) = entry
@@ -99,19 +121,20 @@ fun main(args: Array<String>) {
             suspend fun reportsOf(cikNumber: Long): ValuationBacktest.Reports? {
                 val name = "CIK" + cikNumber.toString().padStart(10, '0') + ".json"
                 val text = if (archive != null) archive.getEntry(name)?.let { e -> archive.getInputStream(e).use { it.readBytes().toString(Charsets.UTF_8) } }
-                else cachedReports(File(folder, "sec/$name.gz")) { secText(api, "https://data.sec.gov/api/xbrl/companyfacts/$name", agent, true) }
+                else cachedReports(File(folder, "sec/$name.gz")) { secText("https://data.sec.gov/api/xbrl/companyfacts/$name", agent, true) }
                 return text?.let { ValuationBacktest.parseReports(it) }
             }
             val predecessors = SecFormen.VORGAENGER[s].orEmpty().mapNotNull { it.trimStart('0').toLongOrNull() }.filter { it != id }
             val reports = (listOf(id) + predecessors).mapNotNull { reportsOf(it) }.reduceOrNull { a, b -> a.withPredecessor(b) }
             if (reports == null || reports.filingDays.isEmpty()) { withoutReports += s; continue }
-            val split: List<Splits.Split> = splits(api, folder, s)
-            val (sector, industry) = profileOf(api, folder, s) ?: SicSector.entryFor(sicOf[id].orEmpty())?.let { fromSic++; it.sector to it.industry } ?: continue
-            companies += ValuationBacktest.Company(s, sector, industry, k, dividendsOf(api, folder, s), split, reports)
+            val sector = SicSector.entryFor(sicOf[id].orEmpty())
+            if (sector == null) { withoutSector += s; continue }
+            val chart = charts.getValue(s)
+            companies += ValuationBacktest.Company(s, sector.sector, sector.industry, k, chart.dividends, chart.splits, reports)
             if (n % 50 == 0) System.err.println("${n + 1}/${prices.size} $s")
         }
         archive?.close()
-        System.err.println("companies: ${companies.size}, without reports: ${withoutReports.size} $withoutReports, sector from SIC: $fromSic")
+        System.err.println("companies: ${companies.size}, without reports: ${withoutReports.size} $withoutReports, without sector: ${withoutSector.size} $withoutSector")
 
         val measurable = { a: FinderRueckblick.Abschnitt -> prices[yahoo.getValue(a)]?.let { k -> firstDay[a]?.let { FinderRueckblick.hasPricesFor(k, it) } } == true }
         val wanted = days.associateWith { FinderRueckblick.membersOnDate(members, yahoo, measurable, it) }
@@ -139,9 +162,27 @@ fun main(args: Array<String>) {
     }
 }
 
-private suspend fun cachedText(f: File, fetch: suspend () -> String): String {
+private class Answer(val code: Int, val text: String?, val retryAfter: Long?) {
+    val ok: Boolean get() = code in 200..299 && text != null
+}
+
+// Plain request without the source management of the app (ranking, pauses), so that a refusal is seen as such. code 0: no connection, text is the reason.
+private fun request(url: String, agent: String): Answer = try {
+    val c = URI(url).toURL().openConnection() as HttpURLConnection
+    c.connectTimeout = 15_000
+    c.readTimeout = 60_000
+    c.setRequestProperty("User-Agent", agent)
+    c.setRequestProperty("Accept-Encoding", "gzip")
+    val code = c.responseCode
+    val stream = (if (code >= 400) c.errorStream else c.inputStream)?.let { if (c.contentEncoding == "gzip") GZIPInputStream(it) else it }
+    Answer(code, stream?.use { it.readBytes().toString(Charsets.UTF_8) }, c.getHeaderField("Retry-After")?.toLongOrNull())
+} catch (e: IOException) {
+    Answer(0, e.toString(), null)
+}
+
+private suspend fun cachedText(f: File, fetch: suspend () -> String?): String? {
     if (f.isFile && f.length() > 1_000) return f.readText()
-    val text = fetch()
+    val text = fetch() ?: return null
     f.parentFile.mkdirs()
     f.writeText(text)
     return text
@@ -159,48 +200,56 @@ private suspend fun cachedReports(f: File, fetch: suspend () -> String): String?
     return GZIPInputStream(f.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }.ifBlank { null }
 }
 
-private suspend fun secText(api: MarketApi, url: String, agent: String, emptyIfMissing: Boolean = false): String {
-    val a = api.buildRequest(url, mapOf("User-Agent" to agent, "Accept" to "application/json"), max = MAX_FACTS)
+private suspend fun secText(url: String, agent: String, emptyIfMissing: Boolean = false): String {
+    val a = request(url, agent)
     delay(SEC_PAUSE_MS)
     abortOnBlock(a.code)
     if (a.code == 404 && emptyIfMissing) return ""
     return a.text?.takeIf { a.ok } ?: error("SEC does not answer (${a.code}) for $url")
 }
 
-// Dividends per share of the whole history, adjusted for splits
-private suspend fun dividendsOf(api: MarketApi, folder: File, s: String): List<MarketApi.DividendEvent> {
-    val f = File(folder, "dividends/${fileNameFor(s)}.csv")
+// Daily closing prices, dividends and splits of the whole history, as Yahoo states them today (adjusted for splits)
+private class Chart(val prices: List<Candle>, val dividends: List<MarketApi.DividendEvent>, val splits: List<Splits.Split>)
+
+// One request per stock. Yahoo limits requests per address: after a refusal one long wait, after the second one the run ends and continues from the cache next
+// time. Only a real answer is stored: the file is empty if Yahoo does not know the ticker (404), never after a failed request.
+private suspend fun chartOf(folder: File, s: String, agent: String): Chart {
+    val f = File(folder, "charts/${fileNameFor(s)}.csv")
     if (!f.isFile) {
         val until = System.currentTimeMillis() / 1000
-        val a = api.buildRequest("$Q1/v8/finance/chart/${URLEncoder.encode(s, "UTF-8")}?interval=1mo&period1=0&period2=$until&events=div")
-        delay(PAUSE_MS)
-        abortOnBlock(a.code)
-        val body = a.text?.takeIf { a.ok } ?: error("no dividends for $s (${a.code})")
-        val result = (((Json.parseToJsonElement(body) as JsonObject)["chart"] as? JsonObject)?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject
-        val lines = ((result?.get("events") as? JsonObject)?.get("dividends") as? JsonObject)?.values.orEmpty().mapNotNull { e ->
-            fun v(k: String) = ((e as? JsonObject)?.get(k) as? JsonPrimitive)?.content?.toDoubleOrNull()
-            "${(v("date") ?: return@mapNotNull null).toLong() * 1000L};${v("amount") ?: return@mapNotNull null}"
+        suspend fun fetch() = request("$Q1/v8/finance/chart/${URLEncoder.encode(s, "UTF-8")}?interval=1d&period1=0&period2=$until&events=div,split", agent)
+        var a = fetch()
+        if (a.code == 429 || a.code == 0) {
+            System.err.println("Yahoo: ${a.code} ${a.text?.take(80)} for $s, asks for ${a.retryAfter} s, waiting")
+            delay(maxOf(YAHOO_WAIT_MS, (a.retryAfter ?: 0L) * 1000L)); a = fetch()
         }
+        delay(YAHOO_PAUSE_MS)
+        val body = if (a.code == 404) null else a.text?.takeIf { a.ok } ?: error("Yahoo does not answer (${a.code}) for $s, continue later")
+        val lines = body?.let { chartLines(it) }.orEmpty()
         f.parentFile.mkdirs()
         f.writeText(lines.joinToString("\n"))
     }
-    return f.readLines().mapNotNull { z ->
-        val p = z.split(';')
-        MarketApi.DividendEvent(p[0].toLongOrNull() ?: return@mapNotNull null, p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null)
-    }.sortedBy { it.exDate }
+    val rows = f.readLines().map { it.split(';') }
+    fun of(kind: String) = rows.filter { it[0] == kind }.sortedBy { it[1].toLong() }
+    return Chart(
+        of("p").map { r -> r[2].toDouble().let { Candle(r[1].toLong(), it, it, it, it) } }, of("d").map { MarketApi.DividendEvent(it[1].toLong(), it[2].toDouble()) },
+        of("s").map { Splits.Split(it[1].toLong(), it[2].toDouble(), it[3].toDouble()) },
+    )
 }
 
-// Sector and industry of today; null without a profile (delisted)
-private suspend fun profileOf(api: MarketApi, folder: File, s: String): Pair<String, String>? {
-    val f = File(folder, "profile/${fileNameFor(s)}.txt")
-    if (!f.isFile) {
-        val p = api.profile(s)
-        delay(PAUSE_MS)
-        f.parentFile.mkdirs()
-        f.writeText(p?.let { it.sector + "\n" + it.industry + "\n" }.orEmpty())
-    }
-    val l = f.readLines()
-    return if (l.size >= 2 && l[0].isNotBlank()) l[0] to l[1] else null
+// Lines "p;time;close", "d;time;amount", "s;time;numerator;denominator" from the answer of the chart endpoint
+internal fun chartLines(body: String): List<String> {
+    val r = (((Json.parseToJsonElement(body) as? JsonObject)?.get("chart") as? JsonObject)?.get("result") as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
+    fun number(e: Any?) = (e as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val times = (r["timestamp"] as? JsonArray).orEmpty()
+    val close = ((((r["indicators"] as? JsonObject)?.get("quote") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("close") as? JsonArray).orEmpty()
+    // Days before 1970 have negative times
+    fun ms(e: Any?) = (e as? JsonPrimitive)?.content?.toDoubleOrNull()?.let { it.toLong() * 1000L }
+    val out = times.indices.mapNotNullTo(ArrayList()) { i -> number(close.getOrNull(i))?.let { c -> ms(times[i])?.let { "p;$it;$c" } } }
+    fun events(kind: String) = ((r["events"] as? JsonObject)?.get(kind) as? JsonObject)?.values.orEmpty().mapNotNull { it as? JsonObject }
+    events("dividends").forEach { e -> number(e["amount"])?.let { v -> ms(e["date"])?.let { out += "d;$it;$v" } } }
+    events("splits").forEach { e -> number(e["numerator"])?.let { n -> number(e["denominator"])?.let { d -> ms(e["date"])?.let { out += "s;$it;$n;$d" } } } }
+    return out
 }
 
 // Every single valuation, only for checking (stays in the cache folder)
