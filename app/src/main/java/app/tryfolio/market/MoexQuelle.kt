@@ -75,13 +75,14 @@ class MoexQuelle(private val abruf: suspend (String) -> String?) : KursQuelle {
         return mitFenster(kerzen, Iss.intraday(interval))
     }
 
-    // Eine Abfrage liefert hoechstens 500 Kerzen; weitere Seiten ueber start
+    // Eine Abfrage liefert hoechstens 500 Kerzen; weitere Seiten ueber start. Faellt eine Seite aus, ist das Ergebnis leer: die Seiten sind
+    // aufsteigend sortiert, der gelesene Anfang endete sonst vor Jahren und galte als ganze Reihe
     private suspend fun seiten(kennung: String, vonMs: Long, bisMs: Long, interval: String): List<Candle> {
         val iss = Iss.intervall(interval)
         val aus = ArrayList<Candle>()
         var start = 0
         repeat(MAX_SEITEN) {
-            val text = holen(Iss.kerzenAdresse(kennung, iss, Iss.datum(vonMs), Iss.datum(bisMs + TAG_MS), start)) ?: return aus
+            val text = holen(Iss.kerzenAdresse(kennung, iss, Iss.datum(vonMs), Iss.datum(bisMs + TAG_MS), start)) ?: return emptyList()
             val seite = Iss.kerzen(text)
             aus += seite
             if (seite.size < Iss.SEITE) return aus

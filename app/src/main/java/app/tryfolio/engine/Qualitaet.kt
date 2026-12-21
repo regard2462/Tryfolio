@@ -227,7 +227,7 @@ object Qualitaet {
     // Eine Bilanzsumme mehr als 500 mal unter Umsatz oder Boersenwert (Runde20.bilanzFaktor) wird mit 1.000 oder 1.000.000 auf die
     // Einheit des Umsatzes gebracht, ebenso jeder Bilanzposten, der in derselben Einheit steht (hoechstens das 1,5-Fache der falschen
     // Bilanzsumme). Passt kein Faktor, entfallen Bilanzsumme und Verbindlichkeiten. Gilt beim Lesen und bei jeder Rechnung (auch
-    // fuer gemerkte Jahre). boersenwert: in der Berichtswaehrung, optional.
+    // fuer gemerkte Jahre). Die Ertragszahlen der letzten zwoelf Monate stehen schon in der Einheit des Umsatzes. boersenwert: in der Berichtswaehrung, optional.
     fun einheitBereinigt(jahre: List<Jahr>, boersenwert: Double? = null): List<Jahr> {
         val umsatzFallback = jahre.lastOrNull { (it.umsatz ?: 0.0) > 0.0 }?.umsatz
         var geaendert = false
@@ -248,7 +248,7 @@ object Qualitaet {
                 gesamtschulden = g(j.gesamtschulden), kasse = g(j.kasse), forderungen = g(j.forderungen),
                 kurzfristFinanzschulden = g(j.kurzfristFinanzschulden), steuerschuld = g(j.steuerschuld),
                 vorraete = g(j.vorraete), sonstigesUmlauf = g(j.sonstigesUmlauf), sachanlagenBrutto = g(j.sachanlagenBrutto),
-                eigenkapitalStamm = g(j.eigenkapitalStamm), sachBuchwert = g(j.sachBuchwert), sachBuchwertQuartal = g(j.sachBuchwertQuartal), quartal = j.quartal?.let { q -> q.copy(bilanzsumme = q.bilanzsumme * f, verbindlichkeiten = q.verbindlichkeiten * f, umlaufvermoegen = q.umlaufvermoegen * f, kurzfristSchulden = q.kurzfristSchulden * f, gewinnruecklagen = q.gewinnruecklagen * f, ebitTtm = q.ebitTtm?.let { it * f }, umsatzTtm = q.umsatzTtm?.let { it * f }) }, aoci = g(j.aoci), wertpapiere = g(j.wertpapiere),
+                eigenkapitalStamm = g(j.eigenkapitalStamm), sachBuchwert = g(j.sachBuchwert), sachBuchwertQuartal = g(j.sachBuchwertQuartal), quartal = j.quartal?.let { q -> q.copy(bilanzsumme = q.bilanzsumme * f, verbindlichkeiten = q.verbindlichkeiten * f, umlaufvermoegen = q.umlaufvermoegen * f, kurzfristSchulden = q.kurzfristSchulden * f, gewinnruecklagen = q.gewinnruecklagen * f) }, aoci = g(j.aoci), wertpapiere = g(j.wertpapiere),
                 aktienVerguetung = g(j.aktienVerguetung), nettoRueckkauf = g(j.nettoRueckkauf),
             )
         }

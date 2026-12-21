@@ -31,11 +31,21 @@ class Sperre(dir: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val pfad = File(dir, "sperre.json")
     private val datei = SichereDatei(pfad)
+    // Zweite Ausfertigung: Ohne den verpackten Datenschluessel sind die verschluesselten Depots verloren. Sie gilt, wenn sperre.json
+    // beschaedigt ist oder fehlt.
+    private val kopiePfad = File(dir, "sperre.kopie.json")
+    private val kopie = SichereDatei(kopiePfad)
 
-    @Volatile private var inhalt: Inhalt? = lesen()
+    @Volatile private var inhalt: Inhalt? = lesen(pfad, datei) ?: lesen(kopiePfad, kopie)
 
-    private fun lesen(): Inhalt? =
+    private fun lesen(pfad: File, datei: SichereDatei): Inhalt? =
         if (!pfad.exists()) null else runCatching { json.decodeFromString<Inhalt>(datei.lesen().toString(Charsets.UTF_8)) }.getOrNull()
+
+    // Eine Kopie mit altem Geheimnis darf nicht liegen bleiben: misslingt das Schreiben, wird sie geloescht
+    private fun kopieSchreiben(i: Inhalt) {
+        val bytes = json.encodeToString(Inhalt.serializer(), i).toByteArray(Charsets.UTF_8)
+        runCatching { kopie.schreiben(bytes) }.onFailure { runCatching { kopiePfad.delete() } }
+    }
 
     val aktiv: Boolean get() = inhalt != null
 
@@ -46,7 +56,10 @@ class Sperre(dir: File) {
     fun oeffnen(geheimnis: String): ByteArray? {
         val i = inhalt ?: return null
         val kek = Krypto.ableiten(geheimnis, Base64.decode(i.salz), i.runden)
-        return Krypto.entschluesseln(kek, Base64.decode(i.schluessel))?.takeIf { it.size == 32 }
+        val k = Krypto.entschluesseln(kek, Base64.decode(i.schluessel))?.takeIf { it.size == 32 }
+        // Sperren von frueher haben noch keine Kopie
+        if (k != null && !kopiePfad.exists()) kopieSchreiben(i)
+        return k
     }
 
     // Einrichten oder aendern: verpackt den Datenschluessel neu.
@@ -56,6 +69,7 @@ class Sperre(dir: File) {
         val neu = Inhalt(1, art, Base64.encode(salz), RUNDEN, Base64.encode(Krypto.verschluesseln(kek, datenschluessel)))
         datei.schreiben(json.encodeToString(Inhalt.serializer(), neu).toByteArray(Charsets.UTF_8))
         inhalt = neu
+        kopieSchreiben(neu)
     }
 
     val fehlversuche: Int get() = inhalt?.fehlversuche ?: 0
@@ -72,6 +86,7 @@ class Sperre(dir: File) {
 
     fun entfernen() {
         runCatching { pfad.delete() }
+        runCatching { kopiePfad.delete() }
         inhalt = null
     }
 }

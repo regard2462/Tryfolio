@@ -132,9 +132,9 @@ fun DepotWechslerDialog(
             },
             confirmButton = {
                 TextButton(
-                    enabled = name.isNotBlank(),
+                    enabled = name.isNotBlank() && (startgeld.isBlank() || betragLesen(startgeld) != null),
                     onClick = {
-                        val geld = startgeld.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        val geld = betragLesen(startgeld) ?: 0.0
                         scope.launch {
                             state.depotAnlegen085(name, geld)
                             neuOffen = false

@@ -213,8 +213,8 @@ fun rememberPortfolioImport(state: AppState): () -> Unit {
             // Ersetzen oder zum aktuellen Depot dazunehmen
             confirmButton = {
                 androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = { scope.launch { state.importJson(text, zusammenfuehren = true) }; vorschau = null }) { Text(S.importMerge) }
-                    TextButton(onClick = { scope.launch { state.importJson(text) }; vorschau = null }) { Text(S.importReplace, color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { scope.launch { state.importJson(text, zusammenfuehren = true)?.let { fehler = it } }; vorschau = null }) { Text(S.importMerge) }
+                    TextButton(onClick = { scope.launch { state.importJson(text)?.let { fehler = it } }; vorschau = null }) { Text(S.importReplace, color = MaterialTheme.colorScheme.error) }
                 }
             },
             dismissButton = { TextButton(onClick = { vorschau = null }) { Text(S.cancel) } },

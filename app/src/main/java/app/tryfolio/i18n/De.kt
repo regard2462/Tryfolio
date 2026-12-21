@@ -3001,6 +3001,7 @@ object De : Strings {
         "UNCOVERED" -> "Deckung fehlt"; "SHARES_BOUND" -> "Aktien decken einen verkauften Call"; "NO_SHORT_STOCK" -> "Aktien lassen sich nicht leerverkaufen"
         "UNREACHABLE" -> "Kurse nicht erreichbar"; "FX_MISSING" -> "Für einzelne Kurse fehlt der Wechselkurs."; "PARTIAL" -> "Einzelne Kurse sind derzeit nicht erreichbar."
         "SAVE_FAILED" -> "Das Depot konnte nicht gespeichert werden. Bitte Speicherplatz prüfen."
+        "LOAD_BLOCKED" -> "Das gespeicherte Depot lässt sich gerade nicht lesen, vielleicht hält ein anderes Programm die Datei fest. Es wird nichts überschrieben, die App versucht es weiter."
         "LOAD_FAILED" -> "Das gespeicherte Depot war nicht lesbar. Eine Kopie liegt als account.unlesbar im Datenordner, die App beginnt mit einem neuen Depot."
         else -> code
     }

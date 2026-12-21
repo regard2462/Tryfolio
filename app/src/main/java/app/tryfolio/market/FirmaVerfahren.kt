@@ -212,31 +212,36 @@ object VerfahrenAbruf {
     private val sperre = Mutex()
     private val speicher = ConcurrentHashMap<String, Pair<Long, Verfahren.Ergebnis>>()
     private const val GUELTIG_MS = 12 * 3_600_000L
+    // Eine Quelle hat beim laufenden Abruf nicht geantwortet (nur unter sperre gesetzt): das Ergebnis wird nicht gemerkt
+    @Volatile private var luecke = false
 
     // Ein Betrag der XBRL-Angaben: juengster Stand, hoechstens 550 Tage alt; null ohne Wert
     private suspend fun betrag(cik: String, begriff: String, kennung: String, heute: LocalDate): Double? {
-        val a = runCatching { FirmaSec.anfrage(Auftragsbestand.adresse(cik, begriff), kennung, max = 1_000_000) }.getOrNull() ?: return null
-        if (!a.ok) return null
+        val a = runCatching { FirmaSec.anfrage(Auftragsbestand.adresse(cik, begriff), kennung, max = 1_000_000) }.getOrNull() ?: run { luecke = true; return null }
+        // 404: die Firma nennt den Begriff nicht
+        if (!a.ok) { if (a.code != 404) luecke = true; return null }
         val s = Auftragsbestand.staende(Auftragsbestand.reihe(a.text.orEmpty())).lastOrNull() ?: return null
         val ende = runCatching { LocalDate.parse(s.ende) }.getOrNull() ?: return null
         return s.wert.takeIf { it > 0 && java.time.temporal.ChronoUnit.DAYS.between(ende, heute) <= 550 }
     }
 
     private suspend fun secListe(basis: String, firma: String, kennung: String): List<Verfahren.SecTreffer> {
-        val a = runCatching { FirmaSec.anfrage(Verfahren.secSuche(basis, firma), kennung, max = 1_500_000, accept = "text/html") }.getOrNull() ?: return emptyList()
-        return if (a.ok) Verfahren.secZeilen(a.text.orEmpty()) else emptyList()
+        val a = runCatching { FirmaSec.anfrage(Verfahren.secSuche(basis, firma), kennung, max = 1_500_000, accept = "text/html") }.getOrNull()
+        if (a == null || !a.ok) { luecke = true; return emptyList() }
+        return Verfahren.secZeilen(a.text.orEmpty())
     }
 
     private suspend fun umwelt(firma: String): List<Verfahren.Anlage> {
         val aus = ArrayList<Verfahren.Anlage>()
         for (t in Verfahren.echoBegriffe(firma)) {
             delay(300)
-            val s = runCatching { api.anfrage(Verfahren.echoSuche(t), mapOf("Accept" to "application/json"), max = 200_000) }.getOrNull() ?: continue
+            val s = runCatching { api.anfrage(Verfahren.echoSuche(t), mapOf("Accept" to "application/json"), max = 200_000) }.getOrNull()
+            if (s == null || !s.ok) { luecke = true; continue }
             val (id, zeilen) = Verfahren.echoKennung(s.text.orEmpty()) ?: continue
             if (zeilen == 0 || zeilen > 6_000) continue
             delay(300)
-            val p = runCatching { api.anfrage(Verfahren.echoSeite(id), mapOf("Accept" to "application/json"), max = 8_000_000) }.getOrNull() ?: continue
-            if (p.ok) aus += Verfahren.echoAnlagen(p.text.orEmpty())
+            val p = runCatching { api.anfrage(Verfahren.echoSeite(id), mapOf("Accept" to "application/json"), max = 8_000_000) }.getOrNull()
+            if (p == null || !p.ok) luecke = true else aus += Verfahren.echoAnlagen(p.text.orEmpty())
         }
         return aus
     }
@@ -287,6 +292,7 @@ object VerfahrenAbruf {
     ): Verfahren.Ergebnis = sperre.withLock {
         val bekannt = speicher[cik]
         if (bekannt != null && jetzt - bekannt.first < GUELTIG_MS) return@withLock bekannt.second
+        luecke = false
         val ab = heute.year - 10
         val aus = ArrayList<Verfahren.Eintrag>()
         bericht.forEach { aus += Verfahren.Eintrag(Verfahren.Art.BERICHT, it.titel, it.stelle, it.jahr, null, berichtLink) }
@@ -303,7 +309,8 @@ object VerfahrenAbruf {
         val echo = runCatching { Verfahren.echoEintraege(firma, umwelt(firma)) }.getOrDefault(emptyList())
         aus += echo.take(10)
         val e = Verfahren.Ergebnis(aus, rueck, moeglich, echo.sumOf { it.betrag ?: 0.0 }.takeIf { it > 0 })
-        speicher[cik] = jetzt to e
+        // Ohne Kontaktadresse gibt es von der SEC nie etwas, dann zaehlt das Ergebnis trotzdem
+        if (!luecke || kennung.isBlank()) speicher[cik] = jetzt to e
         e
     }
 }

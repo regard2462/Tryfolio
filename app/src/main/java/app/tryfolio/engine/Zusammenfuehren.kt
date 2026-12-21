@@ -39,10 +39,19 @@ object Zusammenfuehren {
         )
         // Teilweise Ueberschneidung (zwei Sicherungen desselben Depots zu verschiedenen Zeiten): nur die neuen Buchungen
         // wirken auf Guthaben, Einzahlungen und Bestand.
-        val ts = neue.sortedBy { it.ts }
-        var pos = alt.positions
-        for (t in ts) pos = buchen(pos, t, neu.positions)
-        return StillhalterDepot.bereinigen(summe(alt, neu).copy(
+        // Ein Split, der hier schon gebucht ist (eigene Kennung), kommt nicht ein zweites Mal dazu. Ein neuer geht wie beim eigenen Lauf auf
+        // Bestand, Orders, Alarme und Merkliste; mit seiner Kennung, damit er danach auf beiden Seiten dieselbe Buchung ist.
+        fun split(t: Transaction): Splits.Split {
+            val teile = t.subtitle.split(':').mapNotNull { it.toDoubleOrNull() }
+            return if (teile.size == 2 && teile.all { it > 0 }) Splits.Split(t.ts, teile[0], teile[1]) else Splits.Split(t.ts, t.extra, 1.0)
+        }
+        val ts = neue.filterNot { it.type == TxType.SPLIT && Splits.gebucht(alt, it.symbol, split(it)) }.sortedBy { it.ts }
+        val bleibt = ts.mapTo(HashSet()) { it.id }
+        var stand = alt
+        for (t in ts) stand = if (t.type == TxType.SPLIT) Splits.anwenden(stand, t.symbol, t.title, split(t), t.id)
+            else stand.copy(positions = buchen(stand.positions, t, neu.positions), transactions = stand.transactions + t)
+        val pos = stand.positions
+        return StillhalterDepot.bereinigen(summe(stand, neu.copy(transactions = neu.transactions.filter { it.id in ids || it.id in bleibt })).copy(
             cash = alt.cash + ts.sumOf { it.amount },
             deposited = alt.deposited + ts.filter { it.type == TxType.DEPOSIT }.sumOf { it.amount },
             withdrawn = alt.withdrawn + ts.filter { it.type == TxType.WITHDRAWAL }.sumOf { -it.amount },

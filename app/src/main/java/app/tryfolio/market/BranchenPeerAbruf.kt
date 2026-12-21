@@ -58,17 +58,20 @@ object BranchenPeerAbruf {
         if (jetzt() < pauseBis) return null
         return sperre.withLock {
             speicher[schluessel]?.takeIf { jetzt() - it.first < (if (it.second == null) 2 * STUNDE else 6 * STUNDE) }?.let { return@withLock it.second }
-            val e = runCatching { aufbauen(symbol.trim().uppercase(), kennung, heute, ablage) }.getOrNull()
+            // Ein Abbruch (Seite verlassen) gilt nicht als "keine Daten"
+            val e = ohneAbbruch { aufbauen(symbol.trim().uppercase(), kennung, heute, ablage) }.getOrNull()
             // Ein Fehler (null) merkt sich der Speicher kurz, damit nicht jedes Oeffnen alles erneut abruft
             speicher[schluessel] = jetzt() to e
             e
         }
     }
 
-    private suspend fun text(url: String, kennung: String): String? {
+    // leerBei404: eine Adresse ohne Daten liefert einen leeren Text statt null
+    private suspend fun text(url: String, kennung: String, leerBei404: Boolean = false): String? {
         delay(PAUSE_MS)
         val a = runCatching { api.anfrage(url, mapOf("User-Agent" to kennung, "Accept" to "*/*"), max = 8_000_000) }.getOrNull() ?: return null
         if (a.code == 403 || a.code == 429) pauseBis = jetzt() + 30 * 60_000L
+        if (leerBei404 && a.code == 404) return ""
         return a.takeIf { it.ok }?.text
     }
 
@@ -141,27 +144,28 @@ object BranchenPeerAbruf {
         val peers = BranchenPeer.peerListe(branchenCiks, kuerzel, cik)
         if (peers.size < BranchenPeer.MINDEST_PEERS + 1) return null
         val ciks = peers.map { it.first }.toHashSet()
-        suspend fun frame(taxonomie: String, begriff: String, einheit: String, periode: String): Map<Long, Double> =
-            text(BranchenPeer.framesAdresse(taxonomie, begriff, einheit, periode), kennung)
-                ?.let { BranchenPeer.karte(BranchenPeer.framesLesen(it)) }?.filterKeys { it in ciks }.orEmpty()
+        // Faellt eine Abfrage aus (Sperre, Netz), entsteht keine Tabelle: sie bliebe sonst sieben Tage ohne diese Spalte gespeichert
+        suspend fun frame(taxonomie: String, begriff: String, einheit: String, periode: String): Map<Long, Double>? =
+            text(BranchenPeer.framesAdresse(taxonomie, begriff, einheit, periode), kennung, leerBei404 = true)
+                ?.let { t -> if (t.isEmpty()) emptyMap() else BranchenPeer.karte(BranchenPeer.framesLesen(t)).filterKeys { it in ciks } }
         // Jahr nach Deckung: das letzte abgeschlossene Kalenderjahr, bei zu wenigen Firmen mit Reingewinn das davor
         var jahr = BranchenPeer.frameJahr(heute)
-        var gewinn = frame("us-gaap", "NetIncomeLoss", "USD", BranchenPeer.periodeJahr(jahr))
+        var gewinn = frame("us-gaap", "NetIncomeLoss", "USD", BranchenPeer.periodeJahr(jahr)) ?: return null
         if (!BranchenPeer.deckungGenuegt(gewinn.size, ciks.size)) {
-            val alt = frame("us-gaap", "NetIncomeLoss", "USD", BranchenPeer.periodeJahr(jahr - 1))
+            val alt = frame("us-gaap", "NetIncomeLoss", "USD", BranchenPeer.periodeJahr(jahr - 1)) ?: return null
             if (alt.size > gewinn.size) { gewinn = alt; jahr -= 1 }
         }
         if (gewinn.isEmpty()) return null
         val jp = BranchenPeer.periodeJahr(jahr)
         val vp = BranchenPeer.periodeJahr(jahr - 1)
-        val cashflow = frame("us-gaap", "NetCashProvidedByUsedInOperatingActivities", "USD", jp)
-        val ek = frame("us-gaap", "StockholdersEquity", "USD", BranchenPeer.periodeBestand(jahr))
+        val cashflow = frame("us-gaap", "NetCashProvidedByUsedInOperatingActivities", "USD", jp) ?: return null
+        val ek = frame("us-gaap", "StockholdersEquity", "USD", BranchenPeer.periodeBestand(jahr)) ?: return null
         // Umsatz: der Begriff mit Vorrang, je Firma der erste mit Wert in beiden Jahren (sonst nur im Berichtsjahr)
         val umsatz = HashMap<Long, Double>()
         val vorjahr = HashMap<Long, Double>()
         for (begriff in listOf("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues")) {
-            val u = frame("us-gaap", begriff, "USD", jp)
-            val v = frame("us-gaap", begriff, "USD", vp)
+            val u = frame("us-gaap", begriff, "USD", jp) ?: return null
+            val v = frame("us-gaap", begriff, "USD", vp) ?: return null
             for ((c, w) in u) {
                 if (c in vorjahr) continue
                 if (c !in umsatz || c in v) { umsatz[c] = w; v[c]?.let { vorjahr[c] = it } }
@@ -171,7 +175,7 @@ object BranchenPeerAbruf {
         val marktwert = HashMap<Long, Double>()
         val nachKuerzel = peers.take(BranchenPeer.PREIS_PEERS).associate { it.second to it.first }
         for (teil in nachKuerzel.keys.toList().chunked(100)) {
-            val q = runCatching { api.quotesBatchOnly(teil) }.getOrNull().orEmpty()
+            val q = ohneAbbruch { api.quotesBatchOnly(teil) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
             for ((sym, k) in q) {
                 val c = nachKuerzel[sym] ?: continue
                 if (k.nativeCurrency == "USD" && k.marketCap > 0) marktwert[c] = k.marketCap

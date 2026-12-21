@@ -48,7 +48,7 @@ object Kostenverlauf {
             }
         }
         // Laufende Kosten: je Fonds die Abschnitte zwischen den Buchungen, an Jahresgrenzen geteilt
-        for ((key, titel) in txs.filter { it.type == TxType.BUY || it.type == TxType.SELL }.groupBy { it.posKey }) {
+        for ((key, titel) in txs.filter { it.type == TxType.BUY || it.type == TxType.SELL || (it.type == TxType.SPLIT && it.extra > 0.0) }.groupBy { it.posKey }) {
             val symbol = titel.first().symbol.ifBlank { key }
             val satz = ter[symbol] ?: continue
             val buchungen = titel.sortedBy { it.ts }
@@ -67,6 +67,8 @@ object Kostenverlauf {
             }
             for (b in buchungen) {
                 abschnitt(b.ts)
+                // Ein Split aendert die Stueckzahl, nicht den Wert
+                if (b.type == TxType.SPLIT) { menge *= b.extra; von = b.ts; continue }
                 menge += b.bestandsDelta
                 wert = if (menge > 1e-9) menge * b.price else 0.0
                 von = b.ts

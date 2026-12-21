@@ -174,4 +174,103 @@ class AbgleichKontoTest {
         val e = AbgleichKonto.abgleichen(voll, b)!!
         assertEquals(voll.cash, e.cash, 1e-9)
     }
+
+    private fun wette(id: String) = app.tryfolio.data.Wette(id, "POLYMARKET", "m1", "e1", "Titel", "Frage", 0, "Ja", 0.0, 0.0, 0.5, t0, t0)
+
+    private fun mitWette(a: Account, betrag: Double = 10.0, zeit: Long = t0 + 1000) =
+        Wetten.kaufen(a, wette("w1"), betrag, 0.5, zeit, "bet-$zeit").also { assertTrue(it.ok) }.account
+
+    @Test fun gewonneneWetteWirdNurEinmalAusgezahlt() {
+        val beide = mitWette(basis)
+        val a = Wetten.aufloesen(beide, "w1", 1.0, t0 + tag, "a-win").account
+        val b = Wetten.aufloesen(beide, "w1", 1.0, t0 + tag + 9_000, "b-win").account
+        val e = AbgleichKonto.abgleichen(a, b)!!
+        assertEquals(basis.cash + 10.0, e.cash, 1e-9)
+        assertEquals(1, e.transactions.count { it.tag == "BET_WIN" })
+    }
+
+    @Test fun aufDemAnderenGeraetVerkaufteWetteIstAuchHierZu() {
+        val beide = mitWette(basis)
+        val b = Wetten.verkaufen(beide, "w1", 0.75, t0 + tag, "b-sell").account
+        val e = AbgleichKonto.abgleichen(beide, b)!!
+        assertEquals(b.cash, e.cash, 1e-9)
+        assertTrue(!e.wetten.single().offen)
+        // Eine spaetere Aufloesung zahlt nicht noch einmal aus
+        assertEquals(Wetten.Fehler.GESCHLOSSEN, Wetten.aufloesen(e, "w1", 1.0, t0 + 2 * tag, "x").fehler)
+    }
+
+    @Test fun aufgestockteWetteBringtIhreAnteileMit() {
+        val beide = mitWette(basis)
+        val b = mitWette(beide, 20.0, t0 + 5000)
+        val e = AbgleichKonto.abgleichen(beide, b)!!
+        assertEquals(b.wetten.single().anteile, e.wetten.single().anteile, 1e-9)
+        assertEquals(b.wetten.single().einsatz, e.wetten.single().einsatz, 1e-9)
+        assertEquals(b.cash, e.cash, 1e-9)
+        assertEquals(e, AbgleichKonto.abgleichen(e, b))
+    }
+
+    @Test fun splitDesAnderenGeraetsGehtAuchHierAufDenBestand() {
+        val beide = kauf(basis, "NVDA", 1.0, 1000.0, t0 + 1000)
+        val split = Splits.Split((t0 / tag + 5) * tag, 10.0, 1.0)
+        val b0 = Splits.anwenden(beide, "NVDA", "Nvidia", split, "b-split")
+        // Danach verkauft B Stuecke in neuer Einheit
+        val b = Trading.sell(b0, "NVDA", 4.0, 100.0, split.t + tag).also { assertNull(it.error) }.account
+        val e = AbgleichKonto.abgleichen(beide, b)!!
+        assertEquals(6.0, anzahl(e, "NVDA"), 1e-9)
+        assertEquals(b.cash, e.cash, 1e-6)
+        // Der eigene Lauf danach aendert nichts mehr
+        assertEquals(6.0, anzahl(Splits.anwenden(e, "NVDA", "Nvidia", split, "a-split"), "NVDA"), 1e-9)
+    }
+
+    @Test fun splitVonBeidenGeraetenStehtNurEinmalImVerlauf() {
+        val beide = kauf(basis, "NVDA", 1.0, 1000.0, t0 + 1000)
+        val split = Splits.Split((t0 / tag + 5) * tag, 10.0, 1.0)
+        val a = Splits.anwenden(beide, "NVDA", "Nvidia", split, "a-split")
+        val b = kauf(Splits.anwenden(beide, "NVDA", "Nvidia", split, "b-split"), "AAPL", 1.0, 50.0, split.t + tag)
+        val e = AbgleichKonto.abgleichen(a, b)!!
+        assertEquals(10.0, anzahl(e, "NVDA"), 1e-9)
+        assertEquals(1, e.transactions.count { it.type == TxType.SPLIT })
+        // Zwei Sicherungen desselben Depots (Datei zusammenfuehren) ebenso
+        assertEquals(1, Zusammenfuehren.konten(a, b).transactions.count { it.type == TxType.SPLIT })
+    }
+
+    @Test fun monatlicheEinzahlungLaeuftNachDemAbgleichNichtNochEinmal() {
+        val plan = Einzahlplaene.neu(500.0, 1, t0)
+        val beide = basis.copy(einzahlplan = plan)
+        val spaeter = t0 + 40 * tag
+        val b = Einzahlplaene.ausfuehren(beide, spaeter)
+        assertTrue(b.cash > beide.cash)
+        val e = AbgleichKonto.abgleichen(beide, b)!!
+        assertEquals(b.cash, e.cash, 1e-9)
+        assertEquals(b.cash, Einzahlplaene.ausfuehren(e, spaeter + 1000).cash, 1e-9)
+    }
+
+    @Test fun zinsenVonDortSindHierNichtMehrOffen() {
+        val heute = t0 / tag + 31
+        val beide = basis.copy(interestAccrued = 12.0, lastInterestDay = heute - 1)
+        val b = Trading.creditInterest(beide, 2.0, t0 + 31 * tag).copy(lastInterestDay = heute)
+        val e = AbgleichKonto.abgleichen(beide, b)!!
+        assertEquals(b.cash, e.cash, 1e-9)
+        assertEquals(0.0, e.interestAccrued, 1e-9)
+        assertEquals(heute, e.lastInterestDay)
+    }
+
+    @Test fun steuertopfFolgtDemVerkaufDesAnderenGeraets() {
+        val beide = kauf(basis, "AAPL", 10.0, 100.0, t0 + 1000)
+        val b = Trading.sell(beide, "AAPL", 10.0, 180.0, t0 + tag, allowance = 1000.0).account
+        assertTrue(b.tax.allowanceUsed > 0.0)
+        assertEquals(b.tax, AbgleichKonto.abgleichen(beide, b)!!.tax)
+        assertEquals(b.tax, AbgleichKonto.abgleichen(b, beide)!!.tax)
+    }
+
+    @Test fun orderVonBeidenGeraetenAusgefuehrtZaehltEinmal() {
+        val order = Order("ord-1", "AAPL", "Apple", "AAPL", Side.BUY, OrderType.LIMIT, 2.0, limitPrice = 90.0, createdAt = t0)
+        val beide = basis.copy(orders = listOf(order))
+        fun aus(zeit: Long) = Trading.buy(beide, "AAPL", "Apple", "AAPL", 2.0, 90.0, null, zeit, fee = 1.0, via = Trading.VIA_ORDER).account
+            .copy(orders = listOf(order.copy(status = OrderStatus.FILLED, executedAt = zeit, executedPrice = 90.0)))
+        val a = aus(t0 + 3000)
+        val e = AbgleichKonto.abgleichen(a, aus(t0 + 8000))!!
+        assertEquals(2.0, anzahl(e, "AAPL"), 1e-9)
+        assertEquals(a.cash, e.cash, 1e-9)
+    }
 }

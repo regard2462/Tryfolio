@@ -1,5 +1,6 @@
 package app.tryfolio.data
 
+import app.tryfolio.plattform.SichereDatei
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -57,8 +58,12 @@ object DepotVerwaltung085 {
 
     fun laden(ordner: File, hauptName: String = "Hauptdepot"): Verzeichnis {
         val d = verzeichnisDatei(ordner)
-        val gelesen = runCatching { json.decodeFromString(Verzeichnis.serializer(), d.readText(Charsets.UTF_8)) }.getOrNull()
-            ?: return standardVerzeichnis(hauptName)
+        val text = if (d.exists()) runCatching { SichereDatei(d).lesen().toString(Charsets.UTF_8) }.getOrNull() else null
+        val gelesen = text?.let { runCatching { json.decodeFromString(Verzeichnis.serializer(), it) }.getOrNull() }
+            ?: return ausDateien(ordner, hauptName).also {
+                // Die beschaedigte Datei als Kopie behalten: darin stehen die Namen der Depots
+                if (text != null) runCatching { File(ordner, "depots.unlesbar-${System.currentTimeMillis()}.json").writeText(text, Charsets.UTF_8) }
+            }
         val bereinigt = gelesen.eintraege
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
             .distinctBy { it.id }
@@ -67,11 +72,21 @@ object DepotVerwaltung085 {
         return Verzeichnis(aktiv, bereinigt)
     }
 
+    // Verzeichnis fehlt oder ist beschaedigt: Jede vorhandene Depotdatei bekommt wieder einen Eintrag, benannt nach ihrer Kennung.
+    // Sonst verschwaenden Zweitdepots still aus der Liste, obwohl ihre Dateien noch da sind.
+    private fun ausDateien(ordner: File, hauptName: String): Verzeichnis {
+        val standard = standardVerzeichnis(hauptName)
+        val weitere = alleIds(ordner, standard).filter { it != HAUPT_ID && it == sichereId(it) }.sorted().map { id ->
+            Eintrag(id, id.replace('-', ' ').replace('_', ' ').trim().replaceFirstChar { it.titlecase(Locale.ROOT) }.ifBlank { "Depot" }, dateiFuer(ordner, id).lastModified())
+        }
+        return standard.copy(eintraege = standard.eintraege + weitere)
+    }
+
     // true, wenn das Verzeichnis geschrieben wurde
     fun speichern(ordner: File, v: Verzeichnis): Boolean =
         runCatching {
             ordner.mkdirs()
-            verzeichnisDatei(ordner).writeText(json.encodeToString(Verzeichnis.serializer(), v), Charsets.UTF_8)
+            SichereDatei(verzeichnisDatei(ordner)).schreiben(json.encodeToString(Verzeichnis.serializer(), v).toByteArray(Charsets.UTF_8))
         }.isSuccess
 
     fun neueId(bestehend: Set<String>, name: String, now: Long = System.currentTimeMillis()): String {

@@ -60,6 +60,8 @@ object TradeRepublicImport {
         val ueberGrenze: Int = 0,
         // Der Aufbau dieser Datei ist nicht an einem echten Export belegt.
         val ungeprueft: Boolean = false,
+        // Rechnet die Vorschau fuer einen spaeteren Stand des Depots neu (zwischen Vorschau und Bestaetigung kann gebucht worden sein).
+        val neuRechnen: ((Account) -> Ergebnis)? = null,
     )
 
     fun erkennen(text: String): Boolean {
@@ -141,7 +143,7 @@ object TradeRepublicImport {
         val ergaenzung = if (schon == 0) null else konto(zeilen.filterNot { bekannt(it) }, kuerzel, depot, jetzt, quelle, praefix, vorhanden = depot).konto
         // Groesste Buchungszahl, die entstehen kann: das ersetzte oder das zusammengefuehrte Depot
         val groesste = maxOf(voll.konto.transactions.size, ergaenzung?.transactions?.size ?: (depot.transactions.size + voll.konto.transactions.size))
-        return voll.copy(bekannt = schon, ergaenzung = ergaenzung, ueberGrenze = (groesste - Trading.MAX_BUCHUNGEN).coerceAtLeast(0))
+        return voll.copy(neuRechnen = { d -> vorschau(zeilen, kuerzel, d, System.currentTimeMillis(), quelle, praefix) }, bekannt = schon, ergaenzung = ergaenzung, ueberGrenze = (groesste - Trading.MAX_BUCHUNGEN).coerceAtLeast(0))
     }
 
     // Steuertoepfe aus den uebernommenen Vorgaengen: Gewinne und Verluste der Verkaeufe (nach FIFO, nach Gebuehren und

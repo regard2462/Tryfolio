@@ -32,11 +32,15 @@ class Fassung0912JEigenesHebelTest {
     }
 
     @Test fun zahlenUndDatumLesen() {
-        assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1.234,5")!!, 1e-9)
-        assertEquals(0.1, EigenesHebelprodukt.zahlLesen("0,1")!!, 1e-9)
-        assertEquals(12.5, EigenesHebelprodukt.zahlLesen("12.5")!!, 1e-9)
+        assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1.234,5", ',')!!, 1e-9)
+        assertEquals(0.1, EigenesHebelprodukt.zahlLesen("0,1", ',')!!, 1e-9)
+        assertEquals(12.5, EigenesHebelprodukt.zahlLesen("12.5", ',')!!, 1e-9)
         assertEquals(0.0, EigenesHebelprodukt.zahlLesen("")!!, 0.0)
         assertNull(EigenesHebelprodukt.zahlLesen("abc"))
+        // Tausendertrennung ohne Nachkommastellen: ein Basispreis von 18.500 ist nicht 18,5
+        assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18.500", ',')!!, 1e-9)
+        assertEquals(18_500.0, EigenesHebelprodukt.zahlLesen("18,500", '.')!!, 1e-9)
+        assertEquals(1234.5, EigenesHebelprodukt.zahlLesen("1,234.50", '.')!!, 1e-9)
         assertEquals(EigenesHebelprodukt.verfallTagLesen("31.12.2027"), EigenesHebelprodukt.verfallTagLesen("2027-12-31"))
         assertEquals(0L, EigenesHebelprodukt.verfallTagLesen(""))
         assertNull(EigenesHebelprodukt.verfallTagLesen("31.02.2027"))

@@ -75,13 +75,10 @@ object EigenesHebelprodukt {
 
     private val berlin: ZoneId = ZoneId.of("Europe/Berlin")
 
-    // Zahl aus der Eingabe mit Komma oder Punkt; null bei Unsinn, 0 bei leer.
-    fun zahlLesen(text: String): Double? {
-        val t = text.trim().replace(" ", "")
-        if (t.isEmpty()) return 0.0
-        val norm = if (t.contains(',')) t.replace(".", "").replace(',', '.') else t
-        return norm.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-    }
+    // Zahl aus der Eingabe in der Schreibweise der Anzeige, mit oder ohne Tausendertrennung (18.500 im Deutschen, 18,500 im
+    // Englischen); null bei Unsinn, 0 bei leer.
+    fun zahlLesen(text: String, dezimal: Char = app.tryfolio.ui.Fmt.decimalSep): Double? =
+        if (text.isBlank()) 0.0 else app.tryfolio.ui.betragLesen(text, dezimal)
 
     // Produkt aus der Eingabe. spotNative: Kurs des Basiswerts in der Handelswaehrung, spot und fx: Kurs in Euro und Euro je Einheit
     // der Handelswaehrung (Pricing). vol: Schwankung p. a. fuer Optionsscheine.

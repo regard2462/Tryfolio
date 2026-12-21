@@ -41,6 +41,7 @@ class StrukturAbruf(
         // [0.84] neuer Name: aeltere Staende fuehrten Personen doppelt ("Musk Elon" und "Elon Musk")
         const val DATEI = "struktur2.json"
         const val WOCHE_MS = 7 * 86_400_000L
+        const val STUNDE_MS = 3_600_000L
         const val TAG_MS = 86_400_000L
         const val PAUSE_MS = 500L
         private const val MAX_WERTE = 200
@@ -100,22 +101,26 @@ class StrukturAbruf(
         runCatching { speicher.schreiben(DATEI, Struktur.dateiSchreiben(Struktur.Datei(m))) }
     }
 
+    // Beim laufenden Abruf blieb eine Antwort aus (nur unter sperre): das Ergebnis gilt dann nur eine Stunde
+    private var luecke = false
+
     private suspend fun secText(url: String): String? {
         if (abrufe++ > 0) warte(PAUSE_MS)
-        return netz.sec(url)
+        return netz.sec(url).also { if (it == null) luecke = true }
     }
 
     // Suche der SEC (efts): antwortet sie einmal mit einem Fehler, einmal nach der Pause erneut fragen
     private suspend fun secSuche(url: String): String? {
+        val vorher = luecke
         secText(url)?.let { return it }
         warte(PAUSE_MS)
         abrufe++
-        return netz.sec(url)
+        return netz.sec(url)?.also { luecke = vorher }
     }
 
     private suspend fun secDokument(url: String, max: Long, genug: (String) -> Boolean): String? {
         if (abrufe++ > 0) warte(PAUSE_MS)
-        return netz.secBis(url, max, genug)
+        return netz.secBis(url, max, genug).also { if (it == null) luecke = true }
     }
 
     // Was ohne Abruf bekannt ist
@@ -129,17 +134,19 @@ class StrukturAbruf(
         val frist = if (alt?.ergebnis != null) WOCHE_MS else TAG_MS
         if (alt != null && t - alt.abgerufen < frist && !(mitSec && alt.cik.isEmpty())) return@withLock alt.ergebnis
         abrufe = 0
+        luecke = false
         var cik = alt?.cik.orEmpty()
         var sec: Struktur.Ergebnis? = null
         if (mitSec) {
             if (cik.isEmpty() || cik == "-") cik = cikFinden(symbol, name, isin) ?: "-"
-            if (cik != "-") sec = runCatching { vonSec(cik, name) }.getOrNull()
+            if (cik != "-") sec = ohneAbbruch { vonSec(cik, name) }.getOrElse { luecke = true; null }
             // Kein Netz oder Fehler: der alte Stand bleibt
             if (sec == null && cik != "-" && alt?.ergebnis != null) return@withLock alt.ergebnis
         }
         var e = sec
         if (e == null || e.halter.isEmpty()) {
-            val w = runCatching { wikidataHalter(name, sprache) }.getOrNull()
+            val w = ohneAbbruch { wikidataHalter(name, sprache) }.getOrNull()
+            if (w == null) luecke = true
             if (w != null) {
                 val basis = e ?: Struktur.Ergebnis(firma = name)
                 val b = Struktur.Beleg("Wikidata (CC0)", "https://www.wikidata.org", "")
@@ -149,7 +156,14 @@ class StrukturAbruf(
         }
         // Auch ohne Fund bleibt stehen, was geprueft wurde: fehlende Teile sollen nicht wie "gibt es nicht" wirken
         val fertig = e?.takeIf { !it.leer || it.geprueft.isNotEmpty() }
-        ablegen(m, symbol, Struktur.Eintrag(t, if (mitSec) cik else "", fertig))
+        // Blieb eine Antwort aus: nach einer Stunde erneut fragen, und ein vollstaendigerer alter Stand geht vor
+        fun bald(ergebnis: Struktur.Ergebnis?) = t - (if (ergebnis != null) WOCHE_MS else TAG_MS) + STUNDE_MS
+        val vorher = alt?.ergebnis
+        if (luecke && vorher != null && (fertig == null || fertig.halter.size < vorher.halter.size || !fertig.geprueft.containsAll(vorher.geprueft))) {
+            ablegen(m, symbol, alt.copy(abgerufen = bald(vorher)))
+            return@withLock vorher
+        }
+        ablegen(m, symbol, Struktur.Eintrag(if (luecke) bald(fertig) else t, if (mitSec) cik else "", fertig))
         fertig
     }
 
@@ -332,7 +346,7 @@ class StrukturAbruf(
         if (id.isBlank()) {
             val ids = FirmaWikidata.treffer(netz.wiki(FirmaWikidata.suchAdresse(name, sprache, enc)) ?: return@withLock null).take(3)
             for (kandidat in ids) {
-                val t = netz.wiki(wikidataEintrag(kandidat)) ?: continue
+                val t = netz.wiki(wikidataEintrag(kandidat)) ?: return@withLock null
                 if (FirmaWikidata.ersteFirma(t, listOf(kandidat)) != null) { id = kandidat; eintrag = t; break }
             }
         } else eintrag = netz.wiki(wikidataEintrag(id)) ?: return@withLock null

@@ -129,14 +129,17 @@ object VerwaesserungAbruf {
             lesenVonDatei(datei)
             var geaendert = false
             var gelesenJetzt = 0
+            var luecke = false
             for (m in kandidaten) {
                 if (gelesen[m.accession] != null) continue
                 if (gelesenJetzt >= MAX_DOKUMENTE) break
                 val d = try {
                     lesenDok(m.form, SecInsider.archivAdresse(cik, m.accession, m.datei), kennung, "1.02" in m.items)
                 } catch (_: FirmaSec.Gesperrt) {
+                    luecke = true
                     break
-                } ?: continue
+                }
+                if (d == null) { luecke = true; continue }
                 gelesen[m.accession] = d
                 geaendert = true
                 gelesenJetzt++
@@ -145,7 +148,8 @@ object VerwaesserungAbruf {
             val docs = kandidaten.mapNotNull { m -> gelesen[m.accession]?.let { m to it } }
             if (docs.isEmpty()) return@withLock null
             val erg = auswerten(docs.map { (m, d) -> Auswahl(m.eingang, d.bits, d.betrag) })
-            speicher[symbol] = System.currentTimeMillis() to erg
+            // Fehlt ein Dokument (Sperre, Netz), kann gerade die Beendigung eines Programms ungelesen sein: anzeigen, nicht merken
+            if (!luecke) speicher[symbol] = System.currentTimeMillis() to erg
             erg
         }
     }

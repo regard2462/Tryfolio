@@ -393,14 +393,17 @@ object KlagenAbruf {
         return sperre.withLock {
             speicher[schluessel]?.takeIf { jetzt - it.first < GUELTIG_MS }?.let { return@withLock it.second }
             val ab = heute.minusYears(10)
+            // Antwortet eine Stelle nicht, gilt das Ergebnis fuer diese Anzeige, wird aber nicht gemerkt
+            val vollstaendig = java.util.concurrent.atomic.AtomicBoolean(true)
+            fun ausfall(): List<Klagen.Fall> { vollstaendig.set(false); return emptyList() }
             coroutineScope {
-                val eu = async { Klagen.euAdresse(firma, ab)?.let { u -> text(u, 3_000_000, lesezeitS = 70)?.let { Klagen.euLesen(it, firma) } }.orEmpty() }
-                val cma = async { Klagen.cmaAdresse(firma)?.let { u -> text(u, 3_000_000)?.let { Klagen.cmaLesen(it, firma) } }.orEmpty() }
-                val doj = async { Klagen.dojAdresse(firma)?.let { u -> text(u, 3_000_000)?.let { Klagen.dojLesen(it, firma, ab) } }.orEmpty() }
+                val eu = async { Klagen.euAdresse(firma, ab)?.let { u -> text(u, 3_000_000, lesezeitS = 70)?.let { Klagen.euLesen(it, firma) } ?: ausfall() }.orEmpty() }
+                val cma = async { Klagen.cmaAdresse(firma)?.let { u -> text(u, 3_000_000)?.let { Klagen.cmaLesen(it, firma) } ?: ausfall() }.orEmpty() }
+                val doj = async { Klagen.dojAdresse(firma)?.let { u -> text(u, 3_000_000)?.let { Klagen.dojLesen(it, firma, ab) } ?: ausfall() }.orEmpty() }
                 val schnell = cma.await() + doj.await()
                 if (schnell.isNotEmpty()) teil(Klagen.Ergebnis(schnell))
                 val e = Klagen.Ergebnis(schnell + eu.await())
-                speicher[schluessel] = jetzt to e
+                if (vollstaendig.get()) speicher[schluessel] = jetzt to e
                 e
             }
         }
@@ -430,9 +433,10 @@ object KlagenAbruf {
                 seiten++
             }
             if (url != null) mehr = true
-            Klagen.clAdresse(firma, true)?.let { u -> holen(u)?.let { aus += Klagen.clLesen(it, firma, true).faelle } }
+            var urteileDa = true
+            Klagen.clAdresse(firma, true)?.let { u -> holen(u).let { t -> if (t == null) urteileDa = false else aus += Klagen.clLesen(t, firma, true).faelle } }
             val e = Klagen.Ergebnis(aus.distinctBy { it.link.ifBlank { it.titel + it.datum } }, mehr)
-            speicher[schluessel] = jetzt to e
+            if (urteileDa) speicher[schluessel] = jetzt to e
             e
         }
     }

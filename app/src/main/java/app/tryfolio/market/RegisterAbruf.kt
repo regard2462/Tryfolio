@@ -15,12 +15,16 @@ class RegisterAbruf(private val api: MarketApi) {
     private val gemerkt = ConcurrentHashMap<String, Pair<Long, Any>>()
 
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T : Any> merken(schluessel: String, laden: suspend () -> T?): T? {
+    private suspend fun <T : Any> merken(schluessel: String, laden: suspend () -> Any?): T? {
         gemerkt[schluessel]?.takeIf { System.currentTimeMillis() - it.first < TAG_MS }?.let { return it.second as T }
         val v = runCatching { laden() }.getOrNull()
+        if (v is Teil<*>) return v.wert as T
         if (v != null) gemerkt[schluessel] = System.currentTimeMillis() to v
-        return v
+        return v as T?
     }
+
+    // Ergebnis, bei dem eine der Abfragen ausfiel: es gilt fuer diese Anzeige und wird nicht gemerkt
+    private class Teil<T : Any>(val wert: T)
 
     private fun heute() = LocalDate.now(ZoneOffset.UTC)
 
@@ -41,6 +45,7 @@ class RegisterAbruf(private val api: MarketApi) {
             val fe = b.awaitAll()
             if (la.all { it == null } && fe.all { it == null }) null
             else Studien.Ergebnis(la.filterNotNull().flatten().distinctBy { it.nct }, fe.filterNotNull().flatten().distinctBy { it.nct })
+                .let { if ((la + fe).any { l -> l == null }) Teil(it) else it }
         }
     }
 
@@ -94,7 +99,7 @@ class RegisterAbruf(private val api: MarketApi) {
                 }
             }.awaitAll()
             if (a.all { it == null }) null
-            else a.filterNotNull().flatten().distinctBy { it.id }.sortedByDescending { it.tag }
+            else a.filterNotNull().flatten().distinctBy { it.id }.sortedByDescending { it.tag }.let { if (a.any { l -> l == null }) Teil(it) else it }
         }
     }
 

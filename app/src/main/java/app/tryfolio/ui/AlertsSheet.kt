@@ -167,7 +167,9 @@ fun AlertsSheet(state: AppState, symbol: String, name: String, onDismiss: () -> 
                         listOf(-10, -5, 5, 10).forEach { pct ->
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .clickable { input = toInput(Fmt.zurEingabe(price * (1 + pct / 100.0))) }.padding(vertical = 10.dp),
+                                    .clickable { val ziel = Fmt.zurEingabe(price * (1 + pct / 100.0))
+                                        // Bei kleinen Kursen mehr Stellen, sonst wird aus +5 % eine ganz andere Marke
+                                        input = toInput(ziel, if (ziel >= 10) 2 else if (ziel >= 0.01) 4 else 8) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text((if (pct > 0) "+" else "−") + "${kotlin.math.abs(pct)} %", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)

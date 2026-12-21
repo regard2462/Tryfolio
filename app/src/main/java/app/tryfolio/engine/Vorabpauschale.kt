@@ -51,10 +51,11 @@ object Vorabpauschale {
     // Ausschuettungen des Jahres einer Position je Stueck (brutto: Betrag plus einbehaltene Steuer)
     fun ausschuettungJeStueck(buchungen: List<Transaction>, schluessel: String, stueck: Double, jahr: Int, zone: ZoneId = ZONE): Double {
         if (stueck <= 0.0) return 0.0
+        // Durch die Stueckzahl der Ausschuettung selbst: danach verkaufte oder gekaufte Stuecke aendern den Betrag je Stueck nicht
         val summe = buchungen.filter {
             it.type == TxType.DIVIDEND && it.posKey == schluessel && Instant.ofEpochMilli(it.ts).atZone(zone).year == jahr
-        }.sumOf { it.amount + it.tax }
-        return max(0.0, summe) / stueck
+        }.sumOf { (it.amount + it.tax) / (if (it.qty > 0.0) it.qty else stueck) }
+        return max(0.0, summe)
     }
 
     // Ein Kaufposten, der noch im Depot liegt. monat: Kaufmonat 1 bis 12, wenn der Kauf im Jahr der Berechnung liegt, sonst 0.

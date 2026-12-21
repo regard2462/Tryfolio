@@ -304,6 +304,18 @@ object ImportFundamental {
 
     private fun ms(tag: Long) = tag * TAG_MS + TAG_MS / 2
 
+    // Die letzten Berichte, die zusammen zwoelf Monate ergeben: vier Quartale, bei Halbjahresberichten zwei. null, wenn dazwischen
+    // etwas fehlt oder die Abstaende nicht passen (dann gilt das letzte Geschaeftsjahr).
+    internal fun zwoelfMonate(berichte: List<Periode>): List<Periode>? {
+        fun spanne(n: Int) = berichte.takeLast(n).takeIf { it.size == n }?.let { it.last().ende - it.first().ende }
+        val halb = spanne(2)
+        return when {
+            spanne(4).let { it != null && it in 240L..310L } -> berichte.takeLast(4)
+            halb != null && halb in 160L..205L -> berichte.takeLast(2)
+            else -> null
+        }
+    }
+
     // Das Profil mit den eigenen Zahlen: Jahres- und Quartalsreihen, Umsatz, Gewinn, EBITDA, Gewinn je Aktie und Bilanzposten.
     // Ohne Profil der Kursquelle entsteht ein Profil nur aus diesen Zahlen. Ohne eigene Daten bleibt p, wie es ist.
     fun anwenden(symbol: String, p: MarketApi.Profile?): MarketApi.Profile? {
@@ -315,7 +327,7 @@ object ImportFundamental {
         val y = jahre.filter { it.w.containsKey("umsatz") || it.w.containsKey("gewinn") }.map { fin(it, ImportKern.tagText(it.ende).take(4)) }
         val q = quartale.filter { it.w.containsKey("umsatz") || it.w.containsKey("gewinn") }.map { fin(it, ImportKern.tagText(it.ende)) }
         // Letzte vier Quartale als laufende zwoelf Monate, sonst das letzte Geschaeftsjahr
-        val ttm = quartale.takeLast(4).takeIf { it.size == 4 }
+        val ttm = zwoelfMonate(quartale)
         fun summe(k: String): Double? = ttm?.let { l -> if (l.all { it.w.containsKey(k) }) l.sumOf { it.w[k]!! } else null } ?: jahre.lastOrNull()?.w?.get(k)
         fun letzter(k: String): Double? = f.perioden.sortedBy { it.ende }.lastOrNull { it.w.containsKey(k) }?.w?.get(k)
         val basis = p ?: MarketApi.Profile()

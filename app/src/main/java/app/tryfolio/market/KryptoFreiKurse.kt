@@ -189,6 +189,9 @@ class KryptoFreiStufe(
     @Volatile var gesperrt = false
         private set
 
+    // Letzter Abruf ohne Antwort (Netz, Kontingent), nur innerhalb von mitSchluessel benutzt
+    private var ohneAntwort = false
+
     private val quotes = HashMap<String, Eintrag<Quote?>>()
     private val reihen = HashMap<String, Eintrag<List<Candle>?>>()
 
@@ -225,9 +228,10 @@ class KryptoFreiStufe(
             val jetzt = uhr()
             val frist = if (ab.ms < TAG && ab.verdichten == null) KURZ_HALTEN_MS else LANG_HALTEN_MS
             reihen[merke]?.takeIf { jetzt - it.zeit < (if (it.wert == null) FEHLT_HALTEN_MS else frist) }?.let { return@mitSchluessel it.wert }
+            ohneAntwort = false
             val r = laden(s, p, ab, interval, vonMs, bisMs)
             // Ohne Antwort (Netz, Kontingent) wird nichts gemerkt, ein fester Fehlschlag oder eine leere Reihe schon
-            if (r != null || !gesperrt) reihen[merke] = Eintrag(jetzt, r)
+            if (r != null || !gesperrt && !ohneAntwort) reihen[merke] = Eintrag(jetzt, r)
             r
         }
     }
@@ -240,6 +244,7 @@ class KryptoFreiStufe(
         var fertig = false
         while (seiten < anbieter.maxSeiten) {
             val e = holen(KryptoFreiKurse.kerzenAdresse(anbieter, p, ab, start, bisMs), s)
+            if (e.text == null && !e.fest) ohneAntwort = true
             val seite = e.text?.let { KryptoFreiKurse.kerzenLesen(anbieter, it) } ?: return null
             seiten++
             alle += seite

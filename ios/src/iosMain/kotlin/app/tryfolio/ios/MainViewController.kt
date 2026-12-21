@@ -67,7 +67,10 @@ fun MainViewController(): UIViewController = ComposeUIViewController(configure =
 // Wie AppContainer auf Android, Dateien im Datenordner der App.
 class IosContainer(ordner: File = Plattform.daten) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { File(ordner, "settings.preferences_pb").path.toPath() })
+    val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath(
+        // Wie auf Android: Bei beschaedigter Datei gelten die Vorgaben, statt dass jeder Zugriff auf die Einstellungen scheitert.
+        corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
+    ) { File(ordner, "settings.preferences_pb").path.toPath() })
 
     // Sprache und Erscheinungsbild muessen vor dem ersten Bild feststehen, daher einmal blockierend lesen.
     val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(Settings())

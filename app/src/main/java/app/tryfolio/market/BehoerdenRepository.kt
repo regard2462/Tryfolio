@@ -161,20 +161,25 @@ class BehoerdenRepository(private val api: MarketApi, private val kontingent: Ab
         val stamm = Behoerden.stamm(name)
         ohnePac[stamm]?.takeIf { System.currentTimeMillis() - it < 24 * 3_600_000L }?.let { return null }
         if (!kontingent.erlaubt(gruppe)) { fecGesperrt = true; return null }
+        // Fiel nach der Suche eine Abfrage aus, gilt das Ergebnis nur fuer diese Anzeige
+        var teil: Spenden? = null
         return merken("fec|$stamm", 24 * 3_600_000L) {
-            val pac = gezaehlt(gruppe, Behoerden.pacSuche(stamm, k))
-                ?.let { t -> Behoerden.pacLesen(t) { Behoerden.stamm(it).startsWith(stamm) } }
-            if (pac == null) { if (!fecGesperrt) ohnePac[stamm] = System.currentTimeMillis(); return@merken null }
+            // "Ohne PAC" steht nur nach einer Antwort fest, nicht nach einem Netzfehler
+            val suche = gezaehlt(gruppe, Behoerden.pacSuche(stamm, k)) ?: return@merken null
+            val pac = Behoerden.pacLesen(suche) { Behoerden.stamm(it).startsWith(stamm) }
+            if (pac == null) { ohnePac[stamm] = System.currentTimeMillis(); return@merken null }
+            var luecke = false
+            suspend fun <T> lesen(url: String, f: (String) -> T?): T? = gezaehlt(gruppe, url).let { t -> if (t == null) { luecke = true; null } else f(t) }
             var z = zyklus()
-            var summen = gezaehlt(gruppe, Behoerden.pacSummen(pac.id, z, k))?.let { Behoerden.pacSummenLesen(it) }
+            var summen = lesen(Behoerden.pacSummen(pac.id, z, k)) { Behoerden.pacSummenLesen(it) }
             // Am Anfang eines Zyklus ist der vorige aussagekraeftiger
-            if (summen == null || summen.einnahmen <= 0) {
+            if (!luecke && (summen == null || summen.einnahmen <= 0)) {
                 z -= 2
-                summen = gezaehlt(gruppe, Behoerden.pacSummen(pac.id, z, k))?.let { Behoerden.pacSummenLesen(it) }
+                summen = lesen(Behoerden.pacSummen(pac.id, z, k)) { Behoerden.pacSummenLesen(it) }
             }
-            val empfaenger = gezaehlt(gruppe, Behoerden.pacEmpfaenger(pac.id, z, k))?.let { Behoerden.pacEmpfaengerLesen(it) }.orEmpty()
-            Spenden(pac, summen, empfaenger, z)
-        }
+            val empfaenger = lesen(Behoerden.pacEmpfaenger(pac.id, z, k)) { Behoerden.pacEmpfaengerLesen(it) }.orEmpty()
+            Spenden(pac, summen, empfaenger, z).let { if (luecke) { teil = it; null } else it }
+        } ?: teil
     }
 
     // Abruf beim USPTO im Rahmen des Kontingents (ein Abruf zur Zeit); null, wenn es erschoepft ist

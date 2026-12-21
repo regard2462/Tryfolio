@@ -3,8 +3,10 @@ package app.tryfolio.engine
 import app.tryfolio.data.Account
 import app.tryfolio.data.OrderStatus
 import app.tryfolio.data.SavingsPlan
+import app.tryfolio.data.TaxState
 import app.tryfolio.data.Transaction
 import app.tryfolio.data.TxType
+import app.tryfolio.data.Wette
 
 // Abgleich zweier Staende desselben Depots von verschiedenen Geraeten (0.88). Baut auf Zusammenfuehren auf und faengt ab, was dort fuer
 // den Abgleich falsch waere:
@@ -13,7 +15,9 @@ import app.tryfolio.data.TxType
 //   eigene Buchungen und keine gemeinsame, bleibt es bei einem Konflikt (kein Zusammenfuehren, null).
 // - Ein Stand ohne eigene Buchungen oder mit nur bekannten Buchungen bringt nur Listen mit (Merkliste, Alarme, Notizen), nie Geld.
 // - Was jedes Geraet selbst bucht, hat je Geraet eine andere Kennung: Zinsen eines Monats, Sparplan-Kaeufe eines Tages und die
-//   monatliche Einzahlung. Solche Buchungen gelten nach Art, Monat bzw. Tag (bei Sparplan-Kaeufen mit Papier und Betrag in Cent) nur einmal.
+//   monatliche Einzahlung, ebenso das Ende einer Wette, Knock-out und Verfall eines Produkts, ein Aktiensplit und eine Order, die beide
+//   Geraete ausgefuehrt haben. Solche Buchungen gelten nach Art, Monat bzw. Tag (bei Sparplan-Kaeufen mit Papier und Betrag in Cent) nur einmal.
+// - Einzahlplan, aufgelaufene Zinsen, Wetten und Steuertoepfe folgen den uebernommenen Buchungen, sonst bucht dieses Geraet sie noch einmal.
 // - Eine Order, die ein Geraet ausgefuehrt hat, bleibt auf dem anderen nicht offen; ein Sparplan uebernimmt den Stand mit dem
 //   spaeteren letzten Lauf.
 // Geloeschtes verschwindet beim Abgleich nicht (Vereinigung): eine gestrichene Merkliste oder ein geloeschtes Depot kehrt zurueck.
@@ -38,6 +42,10 @@ object AbgleichKonto {
         // Mit dem Betrag in Cent: zwei Sparplaene auf dasselbe Papier am selben Tag mit verschiedenen Betraegen sind zwei Buchungen.
         // Der Tag steht zuletzt (schonGebucht prueft die Nachbartage).
         t.via == "PLAN" && t.type == TxType.BUY -> "plan|" + t.symbol + "|" + Math.round(kotlin.math.abs(t.amount) * 100.0) + "|" + (t.ts / TAG_MS)
+        // Eine Wette endet einmal (verkauft, gewonnen, verloren, aufgeloest), ein Produkt ebenso
+        t.type == TxType.BET && t.tag != "BET_BUY" && t.key.isNotBlank() -> "wette|" + t.key
+        t.type == TxType.KNOCKOUT || t.type == TxType.EXPIRY -> "ende|" + t.posKey
+        t.type == TxType.SPLIT -> "split|" + t.symbol + "|" + (t.ts / TAG_MS)
         else -> null
     }
 
@@ -59,11 +67,17 @@ object AbgleichKonto {
         val bekannt = alt.transactions.mapNotNull { selbstGebucht(it) }.toHashSet()
         // Am Rand der Begrenzung fehlen aelteste Buchungen: Was aelter als die aelteste hier bekannte ist, wurde dort gekuerzt, nicht neu gebucht
         val grenze = if (alt.transactions.size >= Trading.MAX_BUCHUNGEN) alt.transactions.minOf { it.ts } else Long.MIN_VALUE
+        // Dieselbe Order auf beiden Geraeten ausgefuehrt: die Buchungen des anderen (Kauf oder Verkauf samt Gebuehr) zaehlen nicht dazu
+        val hierAusgefuehrt = alt.orders.filter { it.status == OrderStatus.FILLED }.mapTo(HashSet()) { it.id }
+        val doppelt = neu.orders.filter { it.status == OrderStatus.FILLED && it.id in hierAusgefuehrt }
+        fun ausDoppelterOrder(t: Transaction) = doppelt.any { o ->
+            t.ts == o.executedAt && (t.via == Trading.VIA_ORDER && t.posKey == o.key || t.type == TxType.FEE && t.note == o.symbol)
+        }
         val aus = ArrayList<Transaction>()
         for (t in neu.transactions) {
             if (t.id in ids) { aus += t; continue }
             if (t.ts < grenze) continue
-            if (schonGebucht(t, bekannt)) continue
+            if (schonGebucht(t, bekannt) || ausDoppelterOrder(t)) continue
             aus += t
         }
         return aus
@@ -107,7 +121,45 @@ object AbgleichKonto {
             else alle.firstOrNull { it.id == o.id && it.status != OrderStatus.OPEN } ?: o
         }
         val plaene = ergebnis.plans.map { p -> spaeter(p, neu.plans.firstOrNull { it.id == p.id }, alt.plans.firstOrNull { it.id == p.id }) }
-        return ergebnis.copy(orders = orders, plans = plaene)
+        val ids = alt.transactions.mapTo(HashSet()) { it.id }
+        val fremd = neu.transactions.mapTo(HashSet()) { it.id }.let { von -> ergebnis.transactions.filter { it.id !in ids && it.id in von } }
+        // Der Einzahlplan, der weiter ist: seine Monate stehen als Buchungen im Ergebnis
+        val einzahlplan = listOfNotNull(ergebnis.einzahlplan, alt.einzahlplan, neu.einzahlplan).maxByOrNull { it.letzterMonat }
+        // Zinsen, die das andere Geraet gutgeschrieben hat, sind hier nicht mehr offen
+        val zinsenVonDort = fremd.any { it.type == TxType.INTEREST } && neu.lastInterestDay >= alt.lastInterestDay
+        return ergebnis.copy(
+            orders = orders, plans = plaene, einzahlplan = einzahlplan,
+            wetten = ergebnis.wetten.map { w -> wette(w, alt, neu, fremd) },
+            interestAccrued = if (zinsenVonDort) neu.interestAccrued else ergebnis.interestAccrued,
+            lastInterestDay = if (zinsenVonDort) neu.lastInterestDay else ergebnis.lastInterestDay,
+            tax = steuer(ergebnis, alt, neu, fremd),
+        )
+    }
+
+    // Eine hier offene Wette: auf dem anderen Geraet beendet, gilt das Ende; dort aufgestockt, kommen die Anteile dazu
+    private fun wette(w: Wette, alt: Account, neu: Account, fremd: List<Transaction>): Wette {
+        if (!w.offen || alt.wetten.none { it.id == w.id }) return w
+        val dort = neu.wetten.firstOrNull { it.id == w.id } ?: return w
+        if (!dort.offen) return dort
+        val dazu = fremd.filter { it.type == TxType.BET && it.tag == "BET_BUY" && it.key == "pm:" + w.id }
+        val anteile = w.anteile + dazu.sumOf { it.qty }
+        if (dazu.isEmpty() || anteile <= 0.0) return w
+        return w.copy(anteile = anteile, einstand = (w.einsatz - dazu.sumOf { it.amount }) / anteile)
+    }
+
+    // Steuertoepfe lassen sich aus den Buchungen nicht genau nachrechnen. Hat nur ein Geraet versteuerte Buchungen, die das andere
+    // nicht kennt, gilt sein Stand; bei beiden der des spaeteren Jahres, sonst der mit mehr solchen Buchungen.
+    private fun steuer(ergebnis: Account, alt: Account, neu: Account, fremd: List<Transaction>): TaxState {
+        fun versteuert(l: List<Transaction>) = l.count { it.realized != 0.0 || it.tax != 0.0 || it.type == TxType.DIVIDEND || it.type == TxType.INTEREST }
+        val dort = versteuert(fremd)
+        if (dort == 0) return ergebnis.tax
+        val ids = neu.transactions.mapTo(HashSet()) { it.id }
+        val hier = versteuert(alt.transactions.filter { it.id !in ids })
+        return when {
+            hier == 0 -> if (neu.tax.year >= alt.tax.year) neu.tax else alt.tax
+            neu.tax.year != alt.tax.year -> if (neu.tax.year > alt.tax.year) neu.tax else alt.tax
+            else -> if (dort > hier) neu.tax else alt.tax
+        }
     }
 
     private fun spaeter(p: SavingsPlan, a: SavingsPlan?, b: SavingsPlan?): SavingsPlan =

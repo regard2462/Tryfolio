@@ -40,7 +40,7 @@ private const val START_BETRAG = 1000.0
 // Mit dem Dezimaltrennzeichen der Sprache (1059,01 statt 1059.01).
 internal fun testBetragText(b: Double): String = app.tryfolio.engine.Runde9bLogik.betragText(b, Fmt.decimalSep)
 
-internal fun testBetragLesen(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+internal fun testBetragLesen(text: String): Double? = betragLesen(text)?.takeIf { it > 0 }
 
 // Bearbeiten des Testdepots im Crash-Test: Suche, Betrag je Wert, Entfernen per Antippen, Start aus dem echten Depot.
 @Composable

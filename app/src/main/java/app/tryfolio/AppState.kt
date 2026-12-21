@@ -1015,7 +1015,7 @@ class AppState(
     // ------------------------------------------------------------ App-Sperre
 
     // Die Oberflaeche ist gesperrt: beim Start mit eingerichteter Sperre und nach einer Minute im Hintergrund.
-    private val _gesperrt = MutableStateFlow(store.sperre.aktiv)
+    private val _gesperrt = MutableStateFlow(store.sperre.aktiv || store.schluesselVerloren)
     val gesperrt: StateFlow<Boolean> = _gesperrt.asStateFlow()
     private val _sperrArt = MutableStateFlow(store.sperre.art)
 
@@ -1284,6 +1284,13 @@ class AppState(
         // Letzter Stand der Prognoselisten fuer sofortiges Anzeigen beim Oeffnen
         prognose.ordner = java.io.File(store.ordner, "prognose")
         syncTracked()
+        // War die Kontodatei beim Start nicht lesbar (Store.erneutLesen), kommt das Konto erst spaeter: dann Kurse nachziehen, und ohne
+        // Datenschluessel den Sperrbildschirm mit seinem Ausweg zeigen
+        if (store.error.value == "LOAD_BLOCKED") scope.launch {
+            store.error.first { it != "LOAD_BLOCKED" }
+            if (store.schluesselVerloren) _gesperrt.value = true
+            syncTracked()
+        }
         // Live-Strom: nur mit Schluessel, im Vordergrund und mit sichtbaren Werten (offene Seite, Depot, Beobachtungsliste)
         scope.launch {
             combine(settingsFlow.map { it.keyFinnhub.trim() }.distinctUntilChanged(), stromVordergrund, stromSeiten, store.account) { k, v, seiten, acc ->
@@ -1307,7 +1314,7 @@ class AppState(
                 syncTracked()
                 // Den groessten Rueckgang aus der Kurve rechnen, damit auch das Widget ihn kennt
                 val jetzt = System.currentTimeMillis()
-                if (acc.positions.isNotEmpty() && rueckgangStand(acc) == null && jetzt - rueckgangVersuch > 600_000L) {
+                if (acc.positions.isNotEmpty() && (rueckgangStand(acc) == null || jetzt - rueckgangAm > 30 * 60_000L) && jetzt - rueckgangVersuch > 600_000L) {
                     rueckgangVersuch = jetzt
                     scope.launch { runCatching { maxRueckgang() } }
                 }
@@ -2959,7 +2966,9 @@ class AppState(
         bedarf["^GSPC"] = bedarf.values.minOrNull() ?: System.currentTimeMillis()
         val kurse = app.tryfolio.ui.CopyKurse.laden(this, bedarf) { fortschritt(0.1f + 0.9f * it) }.kurse
         val d = KongressDaten(handel, kurse.filterKeys { it != "^GSPC" }, kurse["^GSPC"], System.currentTimeMillis())
-        kongressGemerkt = d
+        // Fehlen Vergleichsindex oder die meisten Kurse (Netz weg), gilt die Auswertung nur fuer diese Anzeige
+        val da = d.kurse.count { !it.value.leer }
+        if (d.index?.leer == false && da * 2 >= bedarf.size - 1) kongressGemerkt = d
         d
     }
 
@@ -3118,7 +3127,16 @@ class AppState(
             if (auszahlung != null) {
                 val je = if (w.seite == 0) auszahlung else 1.0 - auszahlung
                 val jetzt = System.currentTimeMillis()
-                store.update { acc -> app.tryfolio.engine.Wetten.aufloesen(acc, w.id, je, jetzt, Trading.newId("tx", jetzt)).account }
+                var vorher: Account? = null
+                var nachher: Account? = null
+                store.update { acc ->
+                    vorher = acc
+                    app.tryfolio.engine.Wetten.aufloesen(acc, w.id, je, jetzt, Trading.newId("tx", jetzt)).account.also { nachher = it }
+                }
+                // Gewonnen oder verloren melden (der Taktgeber sieht diese Buchung nicht)
+                val v = vorher
+                val n = nachher
+                if (v != null && n != null) announce(v, n)
             } else {
                 m.seiten.getOrNull(w.seite)?.preis?.let { kurse[w.id] = it }
             }
@@ -4356,32 +4374,39 @@ class AppState(
         val bekannt = d.eigengeschaefte.associateBy { it.id }
         var offen = personen
         var abrufe = 0
+        // Personen ohne Antwort (Netz weg, Drosselung) bleiben offen; nach drei Ausfaellen hintereinander endet die Etappe
+        val ausgefallen = ArrayList<String>()
+        var inFolge = 0
         val aus = ArrayList<app.tryfolio.market.Bafin.Geschaeft>()
-        while (offen.isNotEmpty() && abrufe < grenze) {
+        while (offen.isNotEmpty() && abrufe < grenze && inFolge < 3) {
             val p = offen.first()
             offen = offen.drop(1)
             abrufe++
-            val html = seite(app.tryfolio.market.Bafin.personAdresse(p)) ?: continue
+            val html = seite(app.tryfolio.market.Bafin.personAdresse(p))
+            if (html == null) { ausgefallen += p; inFolge++; continue }
+            inFolge = 0
             for ((emittent, g) in app.tryfolio.market.Bafin.meldungen(html, p)) {
                 val alt = bekannt[g.id]
                 aus += if (alt?.vol != null) g.copy(k = alt.k, preis = alt.preis, vol = alt.vol, w = alt.w)
                 else { abrufe++; seite(app.tryfolio.market.Bafin.detailAdresse(emittent, g.id))?.let { app.tryfolio.market.Bafin.einzelheiten(it, g) } ?: g }
             }
         }
-        return aus to offen
+        return aus to offen + ausgefallen
     }
 
     // Meldungen eines Emittenten der letzten zwoelf Monate: Suchseiten nach der ISIN, dann die Personen, deren Meldungen noch fehlen.
     // null, wenn die Suche nicht antwortet.
     private suspend fun bafinIsinHolen(d: app.tryfolio.market.Bafin.Datei, isin: String): app.tryfolio.market.Bafin.Datei? {
         val kopf = mapOf("Accept" to "text/html")
-        suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).takeIf { it.ok }?.text }
+        // 404: die Seite gibt es nicht (mehr), das ist eine Antwort
+        suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).let { if (it.code == 404) "" else it.takeIf { a -> a.ok }?.text } }
         val erste = seite(app.tryfolio.market.Bafin.suchAdresse(1, app.tryfolio.market.Bafin.ZEITRAUM_ALLE, isin)) ?: return null
         val personen = LinkedHashSet(app.tryfolio.market.Bafin.personen(erste))
         for (s in 2..app.tryfolio.market.Bafin.letzteSeite(erste, 10)) {
             seite(app.tryfolio.market.Bafin.suchAdresse(s, app.tryfolio.market.Bafin.ZEITRAUM_ALLE, isin))?.let { personen += app.tryfolio.market.Bafin.personen(it) }
         }
-        val bekannteKennungen = d.eigengeschaefte.mapTo(HashSet()) { it.pid }
+        // Meldungen ohne Volumen kamen ohne ihre Einzelheiten an und werden noch einmal geholt
+        val bekannteKennungen = d.eigengeschaefte.filter { it.vol != null }.mapTo(HashSet()) { it.pid }
         val (aus, _) = bafinMeldungenHolen(d, personen.filter { it !in bekannteKennungen }, 80, ::seite)
         return d.copy(eigengeschaefte = app.tryfolio.market.Bafin.vereinen(d.eigengeschaefte, aus, bafinAbTag()))
     }
@@ -4393,9 +4418,11 @@ class AppState(
     private suspend fun bafinEtappe(d: app.tryfolio.market.Bafin.Datei): app.tryfolio.market.Bafin.Datei? {
         val etappe = 70
         val kopf = mapOf("Accept" to "text/html")
-        suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).takeIf { it.ok }?.text }
+        // 404: die Seite gibt es nicht (mehr), das ist eine Antwort
+        suspend fun seite(url: String): String? { delay(250); return bafinNetz.anfrage(url, kopf).let { if (it.code == 404) "" else it.takeIf { a -> a.ok }?.text } }
         val heute = app.tryfolio.engine.Uhr.heute()
-        val bekannteKennungen = d.eigengeschaefte.mapTo(HashSet()) { it.pid }
+        // Meldungen ohne Volumen kamen ohne ihre Einzelheiten an und werden noch einmal geholt
+        val bekannteKennungen = d.eigengeschaefte.filter { it.vol != null }.mapTo(HashSet()) { it.pid }
         var offen = d.offen
         var nachholVon = d.nachholVon
         if (offen.isEmpty()) {
@@ -4477,10 +4504,12 @@ class AppState(
             val r = rr.awaitAll()
             // Ohne eine einzige Antwort nichts merken, damit es spaeter noch einmal versucht wird
             if (z.all { it == null } && r.all { it == null }) null
-            else app.tryfolio.market.Fda.Ergebnis(
+            else (z.any { it == null } || r.any { it == null }).let { luecke -> app.tryfolio.market.Fda.Ergebnis(
                 z.filterNotNull().flatten().distinctBy { it.marke.ifBlank { it.nummer } + it.tag + it.art }.sortedByDescending { it.tag },
-                r.filterNotNull().flatten().distinctBy { it.nummer }.sortedByDescending { it.tag }, jetzt,
-            )
+                r.filterNotNull().flatten().distinctBy { it.nummer }.sortedByDescending { it.tag },
+                // Fiel eine Abfrage aus, gilt das Ergebnis nur zehn Minuten
+                if (luecke) jetzt - 24 * 3_600_000L + 600_000L else jetzt,
+            ) }
         } ?: return _fda.value[symbol]
         _fda.value = _fda.value + (symbol to e)
         return e
@@ -5948,15 +5977,24 @@ class AppState(
 
     // Gelesenen Broker-Export uebernehmen: ersetzt das Depot oder kommt zum aktuellen dazu.
     fun brokerExportUebernehmen(e: app.tryfolio.engine.TradeRepublicImport.Ergebnis, zusammenfuehren: Boolean) {
-        val alt = store.account.value
-        val neu = when {
-            !zusammenfuehren -> e.konto
-            e.ergaenzung != null -> e.ergaenzung
-            else -> app.tryfolio.engine.Zusammenfuehren.konten(alt, e.konto)
+        var alt = store.account.value
+        var neu = e.konto
+        if (zusammenfuehren) {
+            // Gegen den Stand von jetzt gerechnet, nicht den der Vorschau: Order, Dividende oder Sparplan dazwischen gingen sonst verloren
+            var gedeckt = true
+            store.update { jetzt ->
+                val ergaenzung = if (e.ergaenzung == null) null else e.neuRechnen?.invoke(jetzt)?.ergaenzung ?: e.ergaenzung
+                alt = jetzt
+                neu = ergaenzung ?: app.tryfolio.engine.Zusammenfuehren.konten(jetzt, e.konto)
+                // Verkaufte Optionen bleiben gedeckt: kein Zusammenfuehren, das gebundene Aktien abgibt
+                gedeckt = StillhalterDepot.aktienGedeckt(neu)
+                if (gedeckt) neu else jetzt
+            }
+            if (!gedeckt) { _toast.value = S.error(Err.GEBUNDEN, ""); return }
+        } else {
+            if (!StillhalterDepot.aktienGedeckt(neu)) { _toast.value = S.error(Err.GEBUNDEN, ""); return }
+            store.replace(neu)
         }
-        // Verkaufte Optionen bleiben gedeckt: kein Zusammenfuehren, das gebundene Aktien abgibt
-        if (!StillhalterDepot.aktienGedeckt(neu)) { _toast.value = S.error(Err.GEBUNDEN, ""); return }
-        store.replace(neu)
         partsCache.clear()
         syncTracked()
         _toast.value = S.trImportiert(e.quelle, if (zusammenfuehren) neu.transactions.size - alt.transactions.size else e.konto.transactions.size)
@@ -6025,6 +6063,7 @@ class AppState(
                 language = runCatching { Lang.valueOf(ps.language) }.getOrDefault(s.language),
                 kostenbasis = ps.kostenbasis.takeIf { k -> runCatching { app.tryfolio.engine.KostenbasisMethode.valueOf(k) }.isSuccess } ?: s.kostenbasis,
                 waehrung = ps.waehrung.ifBlank { s.waehrung },
+                waehrungJeEuro = waehrungJeEuroFuerWechsel(s.waehrung, s.waehrungJeEuro, ps.waehrung.ifBlank { s.waehrung }, market.fxKurse.value),
                 divWiederanlage = ps.divWiederanlage ?: s.divWiederanlage,
                 // Eigene Feeds: jede Adresse wird beim Einlesen neu geprueft, ungueltige fallen weg
                 newsFeedKategorien = ps.newsFeeds.takeIf { f -> f.isNotBlank() }?.let { f -> EigenerFeed.text(EigenerFeed.lesen(f)) } ?: s.newsFeedKategorien,
@@ -6038,8 +6077,17 @@ class AppState(
             is Backup.Outcome.Error -> S.importError(parsed.code, parsed.extra)
             is Backup.Outcome.Ok -> {
                 val p = parsed.payload
+                // Passen nicht alle Depots der Sicherung hinein, gar nicht erst anfangen: ein halber Import liesse ueberschriebene Depots zurueck
+                val vorhanden = store.depotVerzeichnis.value.eintraege.map { it.id }
+                val ids = (p.weitereDepots.map { app.tryfolio.data.DepotVerwaltung085.sichereId(it.id) } + if (p.weitereDepots.isEmpty()) emptyList() else listOf(app.tryfolio.data.DepotVerwaltung085.HAUPT_ID)).distinct()
+                if ((vorhanden + ids).distinct().size > app.tryfolio.data.DepotVerwaltung085.MAX_DEPOTS) return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
                 if (zusammenfuehren) {
-                    store.replace(app.tryfolio.engine.Zusammenfuehren.konten(store.account.value, p.account))
+                    val mehrere = p.hauptName.isNotBlank() || p.weitereDepots.isNotEmpty()
+                    if (mehrere && app.tryfolio.data.DepotVerwaltung085.HAUPT_ID in vorhanden) {
+                        // Sicherung ab 0.85: ihr Hauptdepot gehoert zum Hauptdepot, nicht zu dem, das gerade offen ist
+                        val erg = store.depotFortschreiben(app.tryfolio.data.DepotVerwaltung085.HAUPT_ID) { app.tryfolio.engine.Zusammenfuehren.konten(it, p.account) }
+                        if (erg == Store.Fortgeschrieben.FEHLER) return app.tryfolio.i18n.Ausbau085Texte.t("depot.importFehler")
+                    } else store.replace(app.tryfolio.engine.Zusammenfuehren.konten(store.account.value, p.account))
                     partsCache.clear()
                     // Weitere Depots der Sicherung kommen dazu, wenn es ihre Kennung noch nicht gibt (vorhandene bleiben unberuehrt)
                     for (w in p.weitereDepots) {
@@ -6121,8 +6169,12 @@ class AppState(
 
     // Stammdaten und Schlagzeilen, je Wert einmal geladen
     private val profileCache = ConcurrentHashMap<String, MarketApi.Profile>()
+    // Zeitpunkt des Abrufs je gemerktem Profil
+    private val profilAm = ConcurrentHashMap<String, Long>()
+    private val PROFIL_FRIST_MS = 12 * 3_600_000L
     private val halterCache = ConcurrentHashMap<String, app.tryfolio.market.Halter.Daten>()
-    private val newsCache = ConcurrentHashMap<String, List<MarketApi.NewsItem>>()
+    private val newsCache = ConcurrentHashMap<String, Pair<Long, List<MarketApi.NewsItem>>>()
+    private val NEWS_FRIST_MS = 30 * 60_000L
     private val newsKurz = ConcurrentHashMap<String, Pair<Long, List<MarketApi.NewsItem>>>()
     private val companyLock = ConcurrentHashMap<String, Boolean>()
 
@@ -6205,9 +6257,16 @@ class AppState(
     }
 
     suspend fun profileFor(symbol: String): MarketApi.Profile? {
-        profileCache[symbol]?.let { return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, it)) }
+        // Nach zwoelf Stunden neu fragen (Termine fuer Zahlen und Ex-Tag aendern sich), ohne Antwort gilt das gemerkte weiter
+        val gemerkt = profileCache[symbol]
+        val alter = System.currentTimeMillis() - (profilAm[symbol] ?: 0L)
+        if (gemerkt != null && (profilAm[symbol] == null || alter < PROFIL_FRIST_MS)) return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, gemerkt))
         // rang:profil:yahoo
         val roh = runCatching { market.profile(symbol) }.getOrNull()
+        if (roh == null && gemerkt != null) {
+            profilAm[symbol] = System.currentTimeMillis() - PROFIL_FRIST_MS + 10 * 60_000L
+            return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, gemerkt))
+        }
         val ersatz = if (roh == null || profilLuecken(roh)) runCatching { profilVonGleichen(symbol, roh) }.getOrNull() ?: roh else roh
         // [0.81] Laesst Yahoo die Kernzahlen leer, rechnet die App sie aus den SEC-Abschluessen (nur leere Felder, mit Herkunft)
         // rang:profil:sec
@@ -6221,7 +6280,10 @@ class AppState(
         // Eigene Fundamentaldaten (Import oder Abruf mit eigenem Schluessel) gehen vor, auch ohne Profil der Kursquelle
         p ?: return app.tryfolio.engine.ImportFundamental.anwenden(symbol, null)
         runCatching { zahlentagMerken(symbol, p) }
+        // Antwortete Yahoo nicht, ist p nur ein Notbehelf aus den Abschluessen: zeigen, aber weder merken noch ueber das volle Profil schreiben
+        if (roh == null) return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, p))
         profileCache[symbol] = p
+        profilAm[symbol] = System.currentTimeMillis()
         runCatching { market.datenMerken("profil|$symbol", standJson.encodeToString(p)) }
         return app.tryfolio.engine.ImportFundamental.anwenden(symbol, profilPlausibel(symbol, p))
     }
@@ -6363,6 +6425,7 @@ class AppState(
         for ((m, geladen) in geholt) {
             val mp = geladen ?: continue
             profileCache.putIfAbsent(m, mp)
+            profilAm.putIfAbsent(m, System.currentTimeMillis())
             val mq = kurse[m]
             val faktor = if (mq != null && eigenQ != null) {
                 val von = app.tryfolio.engine.ExchangeRates.rate(mq.nativeCurrency, fx)
@@ -6382,7 +6445,7 @@ class AppState(
     // Schlagzeilen aus dem Speicher ohne Abruf; gleiche Sitzung = frisch, letzter Start = alt.
     suspend fun newsGespeichert(symbol: String, name: String = ""): app.tryfolio.market.StandRegel.Gespeichert<List<MarketApi.NewsItem>>? {
         val key = "$symbol|${settingsFlow.value.sprache.code}|$name"
-        newsCache[key]?.let { return app.tryfolio.market.StandRegel.Gespeichert(it, System.currentTimeMillis(), true) }
+        newsCache[key]?.let { (t, liste) -> return app.tryfolio.market.StandRegel.Gespeichert(liste, t, System.currentTimeMillis() - t < NEWS_FRIST_MS) }
         newsKurz[key]?.let { (t, liste) -> if (System.currentTimeMillis() - t < 10 * 60_000L) return app.tryfolio.market.StandRegel.Gespeichert(liste, t, true) }
         return withContext(Dispatchers.IO) {
             val e = market.datenGespeichert("news|$key") ?: return@withContext null
@@ -6410,7 +6473,8 @@ class AppState(
     suspend fun newsFor(symbol: String, name: String = ""): List<MarketApi.NewsItem> {
         val sprache = settingsFlow.value.sprache.code
         val key = "$symbol|$sprache|$name"
-        newsCache[key]?.let { return it }
+        val gemerkt = newsCache[key]
+        if (gemerkt != null && System.currentTimeMillis() - gemerkt.first < NEWS_FRIST_MS) return gemerkt.second
         newsKurz[key]?.let { (t, liste) -> if (System.currentTimeMillis() - t < 10 * 60_000L) return liste }
         fun <T> ohneAbbruch(r: Result<T>): Result<T> = r.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         val (yahoo, google) = coroutineScope {
@@ -6448,9 +6512,11 @@ class AppState(
             bezugOk(newsZugeordnet(yahooBezogen, zuordnung)), bezugOk(newsZugeordnet(googleBezogen, zuordnung)), { it.title }, { it.published },
             rang = { app.tryfolio.engine.NewsBezug.rang(it.title, eigeneNamen) },
         )
-        // Vollstaendige Ergebnisse bleiben fuer die Sitzung stehen, unvollstaendige zehn Minuten, leere gar nicht (offline)
+        // Ohne jede Antwort bleibt der letzte Stand stehen
+        if (n.isEmpty() && gemerkt != null) return gemerkt.second
+        // Vollstaendige Ergebnisse bleiben eine halbe Stunde stehen, unvollstaendige zehn Minuten, leere gar nicht (offline)
         if (n.isNotEmpty()) runCatching { market.datenMerken("news|$key", standJson.encodeToString(n)) }
-        if (yahoo.isNotEmpty() && (name.isBlank() || google.isNotEmpty())) newsCache[key] = n
+        if (yahoo.isNotEmpty() && (name.isBlank() || google.isNotEmpty())) newsCache[key] = System.currentTimeMillis() to n
         else if (n.isNotEmpty()) newsKurz[key] = System.currentTimeMillis() to n
         return n
     }
@@ -6562,7 +6628,9 @@ class AppState(
         val type = Symbols.typeOf(symbol)
         val fallback = Derivatives.defaultVol(type)
         val candles = market.candles(symbol, Range.Y1)
-        val v = Pricing.historicalVol(candles.map { it.close }, fallback, tageProJahr(type))
+        // Zu wenige Kurse (Netz weg): der Ersatzwert gilt nur fuer diesen Aufruf
+        val v = Pricing.historicalVol(candles.map { it.close }, Double.NaN, tageProJahr(type))
+        if (!v.isFinite()) return fallback
         volCache[symbol] = v
         return v
     }
@@ -6754,6 +6822,10 @@ class AppState(
         if (laufend == null) neu.start() else neu.cancel()
         return (laufend ?: neu).await()
     }
+
+    // Abruf im Bereich der App (wie abschlussFlug), noch nicht gestartet
+    internal fun <T> imAppBereich(block: suspend () -> T): kotlinx.coroutines.Deferred<T> =
+        scope.async(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) { block() }
 
     private val abschlussFlug = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<app.tryfolio.engine.Qualitaet.Jahr>?>>()
 
@@ -7480,7 +7552,7 @@ class AppState(
     // [0.78] Zuletzt geladener Stand ohne Abruf (auch aelter als die Frist), damit ein wiederkehrendes Blatt sofort vollstaendig ist
     fun globusFirmenGemerkt(a2: String): GlobusFirmen? = globusFirmenStand[a2]?.second
 
-    fun globusWikiGemerkt(a2: String): GlobusWiki? = globusWikiStand[(if (settingsFlow.value.sprache == Lang.DE) "d_" else "e_") + a2]?.second
+    fun globusWikiGemerkt(a2: String): GlobusWiki? = globusWikiStand[(if (settingsFlow.value.sprache == Lang.DE) "d2_" else "e_") + a2]?.second
 
     suspend fun globusFirmen(a2: String): GlobusFirmen? {
         val jetzt = System.currentTimeMillis()
@@ -8761,11 +8833,14 @@ class AppState(
         treasuryCache?.takeIf { !neu && now - it.first < 6 * 3_600_000L }?.let { return@withLock it.second }
         val fw = app.tryfolio.engine.Fruehwarnung
         val texte = coroutineScope {
-            listOf(jahr - 2, jahr - 1, jahr).map { j -> async { runCatching { stimmungNetz.anfrage(fw.treasuryAdresse(j), mapOf("Accept" to "text/csv")).text }.getOrNull() } }.awaitAll()
+            listOf(jahr - 2, jahr - 1, jahr).map { j -> async { runCatching { stimmungNetz.anfrage(fw.treasuryAdresse(j), mapOf("Accept" to "text/csv")).takeIf { it.ok }?.text }.getOrNull() } }.awaitAll()
         }
         val voll = texte.filterNotNull()
         if (texte.all { it != null }) treasuryCache = now to voll
-        voll.ifEmpty { treasuryCache?.second.orEmpty() }
+        // Fehlt das laufende Jahr, waere die letzte Kurve des Vorjahrs die "heutige": dann gilt der letzte vollstaendige Stand. In den ersten
+        // Januartagen hat das neue Jahr noch keinen Handelstag, dort ist die Vorjahreskurve richtig.
+        val laufendesFehlt = texte.last() == null && java.time.LocalDate.now(java.time.ZoneOffset.UTC).dayOfYear > 7
+        if (laufendesFehlt || voll.isEmpty()) treasuryCache?.second.orEmpty() else voll
     }
 
     private val zinsDatei by lazy { app.tryfolio.plattform.SichereDatei(java.io.File(store.ordner, "zinskurven.json")) }
@@ -9788,10 +9863,13 @@ class AppState(
         val maerkte = rueckblickMaerkte()
         // Vor Schluss der Maerkte gilt der Rueckblick als vorlaeufig und wird danach ersetzt, ohne zweite Mitteilung
         var ersetzt = false
+        val depot = store.depotVerzeichnis.value.aktiv
         val r = rueckblickLock.withLock {
             val tag = tr.faellig(jetzt, rueckblickArchiv(), ab = s.rueckblickMinute, maerkte = maerkte) ?: return
             val vorher = rueckblickArchiv().tage.firstOrNull { it.tag == tag }
             val r = rueckblickErstellen(tag, jetzt, vorlaeufig = tr.vorlaeufigPlan(jetzt, tag, maerkte), s) ?: return
+            // Inzwischen das Depot gewechselt: der Rueckblick gehoert nicht ins Archiv des neuen
+            if (store.depotVerzeichnis.value.aktiv != depot) return
             ersetzt = vorher != null && vorher.vorlaeufig && vorher.erstellt >= tr.geplantAm(tag, s.rueckblickMinute)
             rueckblickSpeichern(tr.eintragen(rueckblickArchiv(), r))
             r
@@ -9843,9 +9921,11 @@ class AppState(
     suspend fun rueckblickJetzt(): Boolean {
         val s = settingsFlow.value
         val jetzt = System.currentTimeMillis()
+        val depot = store.depotVerzeichnis.value.aktiv
         return rueckblickLock.withLock {
             val vorlaeufig = app.tryfolio.engine.Tagesrueckblick.vorlaeufig(jetzt, s.rueckblickMinute)
             val r = rueckblickErstellen(app.tryfolio.engine.Tagesrueckblick.tag(jetzt), jetzt, vorlaeufig, s) ?: return@withLock false
+            if (store.depotVerzeichnis.value.aktiv != depot) return@withLock false
             rueckblickSpeichern(app.tryfolio.engine.Tagesrueckblick.eintragen(rueckblickArchiv(), r))
             true
         }
@@ -9855,9 +9935,11 @@ class AppState(
     // nachtraeglich erstellter, der im Archiv bleibt. Null, wenn dafuer keine Kurse erreichbar sind.
     suspend fun rueckblickFuerTag(tag: Long): app.tryfolio.engine.Tagesrueckblick.Rueckblick? {
         rueckblickeLaden().tage.firstOrNull { it.tag == tag }?.let { return it }
+        val depot = store.depotVerzeichnis.value.aktiv
         return rueckblickLock.withLock {
             rueckblickArchiv().tage.firstOrNull { it.tag == tag }?.let { return@withLock it }
             val r = rueckblickNachtraeglich(tag) ?: return@withLock null
+            if (store.depotVerzeichnis.value.aktiv != depot) return@withLock null
             rueckblickSpeichern(app.tryfolio.engine.Tagesrueckblick.eintragen(rueckblickArchiv(), r))
             r
         }
@@ -10194,6 +10276,11 @@ class AppState(
         }
         // Ein Abbruch (Seite verlassen) wird nicht als leere Antwort gemerkt
         val list = try { market.dividendHistory(symbol) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        // Eine leere Antwort ersetzt keine gute Liste; in einer halben Stunde der naechste Versuch
+        dividendVerlaufCache[symbol]?.second?.takeIf { list.isEmpty() && it.isNotEmpty() }?.let { alt ->
+            dividendVerlaufCache[symbol] = now - 12 * 3_600_000L + 30 * 60_000L to alt
+            return alt
+        }
         dividendVerlaufCache[symbol] = now to list
         return list
     }
@@ -10379,6 +10466,8 @@ class AppState(
     }
 
     @Volatile private var rueckgangMerk: Pair<String, Double>? = null
+    // Zeitpunkt der Rechnung: der Rueckgang waechst auch ohne neue Buchung, wenn die Kurse fallen
+    @Volatile private var rueckgangAm = 0L
     @Volatile private var rueckgangVersuch = 0L
 
     // Der zuletzt berechnete groesste Rueckgang fuer dieses Konto (Prozent, negativ); null, solange er nicht berechnet ist.
@@ -10391,13 +10480,15 @@ class AppState(
     suspend fun maxRueckgang(): Double? {
         val acc = account.value
         val schluessel = app.tryfolio.engine.Rueckgang.schluessel(acc)
-        rueckgangMerk?.takeIf { it.first == schluessel }?.let { return it.second }
         val jetzt = System.currentTimeMillis()
+        val gemerkt = rueckgangMerk?.takeIf { it.first == schluessel }?.second
+        if (gemerkt != null && jetzt - rueckgangAm < 30 * 60_000L) return gemerkt
         val werte = runCatching { app.tryfolio.ui.depotWertReihe(this, valuation.value) }.getOrDefault(emptyList())
         val kurve = withContext(Dispatchers.Default) { runCatching { app.tryfolio.engine.Rueckgang.ausKurve(werte, acc, jetzt) }.getOrNull() }
         // Ohne Kurve (kein Netz) nicht merken, damit der naechste Aufruf es noch einmal versucht
-        if (kurve == null) return null
+        if (kurve == null) return gemerkt
         rueckgangMerk = schluessel to kurve
+        rueckgangAm = jetzt
         return kurve
     }
 

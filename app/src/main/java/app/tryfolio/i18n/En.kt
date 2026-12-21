@@ -3015,6 +3015,7 @@ object En : Strings {
         "UNCOVERED" -> "Not covered"; "SHARES_BOUND" -> "Shares cover a sold call"; "NO_SHORT_STOCK" -> "Stocks cannot be sold short"
         "UNREACHABLE" -> "Prices unavailable"; "FX_MISSING" -> "Exchange rate missing for some prices."; "PARTIAL" -> "Some prices are currently unavailable."
         "SAVE_FAILED" -> "The portfolio could not be saved. Please check storage space."
+        "LOAD_BLOCKED" -> "The saved portfolio can't be read right now, another program may be holding the file. Nothing is overwritten, the app keeps trying."
         "LOAD_FAILED" -> "The saved portfolio could not be read. A copy is kept as account.unlesbar in the data folder, the app starts with a new portfolio."
         else -> code
     }

@@ -88,7 +88,10 @@ fun SperrBildschirm(state: AppState) {
             Spacer(Modifier.height(8.dp))
             Text(S.sperreGesperrt, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(20.dp))
-            if (pin) {
+            if (state.store.schluesselVerloren) {
+                // Keine Eingabe kann passen: der verpackte Schluessel selbst fehlt
+                Text(S.sperreDatenFehlen, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            } else if (pin) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(18.dp)) {
                     repeat(maxOf(eingabe.length, 4)) { i ->
                         Box(

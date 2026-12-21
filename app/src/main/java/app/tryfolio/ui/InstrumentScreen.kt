@@ -323,13 +323,13 @@ fun InstrumentScreen(
     var tagesreihe by remember(symbol) { mutableStateOf<List<Candle>?>(null) }
     val indGezeigt = indOffen && indikatoren.isNotEmpty()
     // Die Gesamtrichtung steht auch ohne eingeschaltete Indikatoren da, die Tagesreihe wird dafuer beim Aufklappen geladen
-    LaunchedEffect(symbol, indOffen) { if (indOffen && tagesreihe == null) tagesreihe = state.dailyCloses(symbol) }
+    LaunchedEffect(symbol, indOffen) { if (indOffen && tagesreihe.isNullOrEmpty()) tagesreihe = state.dailyCloses(symbol) }
     // Trefferbilanz je Indikator ueber die ganze Kursgeschichte (seit Beginn der Notierung), im Hintergrund gerechnet und
     // je Wert zwischengespeichert; ohne lange Reihe die zehn Jahre der Anzeige
     var bilanzen by remember(symbol) { mutableStateOf(TrefferSpeicher.lesen(symbol)) }
     LaunchedEffect(symbol, indGezeigt) {
         if (!indGezeigt || bilanzen != null) return@LaunchedEffect
-        val r = state.gesamtHistorie(symbol).takeIf { it.size > 250 } ?: tagesreihe ?: state.dailyCloses(symbol)
+        val r = state.gesamtHistorie(symbol).takeIf { it.size > 250 } ?: tagesreihe?.takeIf { it.isNotEmpty() } ?: state.dailyCloses(symbol)
         if (r.isNotEmpty()) bilanzen = withContext(Dispatchers.Default) { TrefferSpeicher.rechnen(symbol, r) }
     }
     val marketOpen = state.marketOpen(symbol, null)

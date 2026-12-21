@@ -205,7 +205,10 @@ fun main(args: Array<String>) {
 // Wie AppContainer auf Android, Dateien im Datenordner der Plattform.
 class DesktopContainer(ordner: File = Plattform.daten) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val settings = SettingsStore(PreferenceDataStoreFactory.create { File(ordner, "settings.preferences_pb") })
+    val settings = SettingsStore(PreferenceDataStoreFactory.create(
+        // Wie auf Android: Bei beschaedigter Datei gelten die Vorgaben, statt dass jeder Zugriff auf die Einstellungen scheitert.
+        corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { androidx.datastore.preferences.core.emptyPreferences() },
+    ) { File(ordner, "settings.preferences_pb") })
 
     // Sprache und Erscheinungsbild muessen vor dem ersten Bild feststehen, daher einmal blockierend lesen.
     val initialSettings = runCatching { runBlocking { settings.startEinstellungen() } }.getOrDefault(Settings())

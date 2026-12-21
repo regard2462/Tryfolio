@@ -235,6 +235,9 @@ private fun ImportForm(state: AppState, symbol: String, name: String, onChange: 
 
     LaunchedEffect(symbol, dayEpoch) {
         closeLoaded = false
+        // Der Vorschlag des vorigen Tags gilt nicht mehr; ohne Schlusskurs bleibt das Feld leer
+        close = null
+        if (!priceTouched) priceInput = ""
         close = state.closeOn(symbol, dayStart)
         closeLoaded = true
         val c = close
